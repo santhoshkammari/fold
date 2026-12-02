@@ -26,7 +26,6 @@ struct ExpenseFormView: View {
     @State private var locationError: String?
     @State private var showNote = false
     @State private var showDate = false
-    @State private var confirmDelete = false
     @FocusState private var focus: Field?
 
     enum Field { case title, amount }
@@ -42,7 +41,6 @@ struct ExpenseFormView: View {
             HStack {
                 Text("In bucket:").foregroundStyle(Color.foldMuted)
                 Menu {
-                    Button("No bucket") { bucketID = nil; bucketLocked = true }
                     ForEach(store.buckets) { b in Button(b.name) { bucketID = b.id; bucketLocked = true } }
                 } label: { bucketChip }
                 Spacer()
@@ -58,9 +56,6 @@ struct ExpenseFormView: View {
         .photosPicker(isPresented: $showPicker, selection: $photo, matching: .images)
         .onChange(of: photo) { _, item in if let item { Task { await scan(item) } } }
         .onChange(of: title) { _, new in autoFill(from: new) }
-        .confirmationDialog("Delete this expense?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete expense", role: .destructive) { if let expense { store.delete(expense) }; dismiss() }
-        }
         .alert("Note", isPresented: $showNote) {
             TextField("Add a note", text: $note)
             Button("Done") {}
@@ -142,7 +137,7 @@ struct ExpenseFormView: View {
             if let place { placeCard(place) }
             if scanning { ProgressView("Reading receipt…") }
             if let expense {
-                Button("Delete expense", role: .destructive) { confirmDelete = true }
+                Button("Delete expense", role: .destructive) { store.delete(expense); dismiss() }
             }
         }
         .padding(.horizontal, 36)
@@ -240,7 +235,8 @@ struct ExpenseFormView: View {
             categoryID = expense.category; place = expense.place; categoryLocked = true; bucketLocked = true
         } else {
             paidWith = store.accounts.first ?? "Cash"
-            if let id = defaultBucketID { bucketID = id; bucketLocked = true }
+            bucketID = defaultBucketID ?? store.buckets.first?.id
+            if defaultBucketID != nil { bucketLocked = true }
         }
     }
 

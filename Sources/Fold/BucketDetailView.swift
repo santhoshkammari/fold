@@ -9,11 +9,8 @@ struct BucketDetailView: View {
     @State private var showBreakdown = true
     @State private var showCharts = false
     @State private var showAllMonths = false
-    @State private var confirmDelete = false
     @State private var editingBucket = false
-    @State private var deleting: Expense?
 
-    private var isNone: Bool { bucket.id == Bucket.noneID }
 
     private var live: Bucket { store.buckets.first { $0.id == bucket.id } ?? bucket }
 
@@ -35,11 +32,12 @@ struct BucketDetailView: View {
                     ForEach(shown, id: \.month) { group in
                         Text(group.month.formatted(.dateTime.month(.wide).year())).font(.headline)
                         ForEach(group.items) { expense in
-                            Button { editing = expense } label: { ExpenseRow(expense: expense) }
-                                .buttonStyle(.plain)
+                            ExpenseRow(expense: expense)
+                                .contentShape(.rect)
+                                .onTapGesture { editing = expense }
                                 .contextMenu {
                                     Button("Edit", systemImage: "pencil") { editing = expense }
-                                    Button("Delete", systemImage: "trash", role: .destructive) { deleting = expense }
+                                    Button("Delete", systemImage: "trash", role: .destructive) { store.delete(expense) }
                                 }
                         }
                     }
@@ -64,24 +62,20 @@ struct BucketDetailView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if !isNone { Menu {
+                Menu {
                     Button("Edit bucket", systemImage: "pencil") { editingBucket = true }
-                    Button("Delete bucket", systemImage: "trash", role: .destructive) { confirmDelete = true }
-                } label: { Image(systemName: "gearshape") } }
+                    Menu("Delete", systemImage: "trash") {
+                        Button("Delete bucket, move expenses to \(store.buckets.first { $0.id != bucket.id }?.name ?? "General")") { store.deleteBucket(bucket); dismiss() }
+                        Button("Delete bucket and its expenses", role: .destructive) { store.deleteBucket(bucket, withExpenses: true); dismiss() }
+                    }
+                } label: { Image(systemName: "gearshape") }
             }
         }
-        .onAppear { store.activeBucketID = isNone ? nil : bucket.id }
+        .onAppear { store.activeBucketID = bucket.id }
         .onDisappear { store.activeBucketID = nil }
-        .sheet(item: $editing) { ExpenseFormView(expense: $0, defaultBucketID: isNone ? nil : bucket.id, startWithScan: false) }
+        .sheet(item: $editing) { ExpenseFormView(expense: $0, defaultBucketID: bucket.id, startWithScan: false) }
         .sheet(isPresented: $editingBucket) { BucketEditor(bucket: live) }
         .sheet(isPresented: $showCharts) { BucketChartsSheet(bucket: bucket) }
-        .confirmationDialog("Delete this expense?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-            Button("Delete expense", role: .destructive) { if let deleting { store.delete(deleting) }; deleting = nil }
-        }
-        .confirmationDialog("Delete \(bucket.name)", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete bucket, keep expenses") { store.deleteBucket(bucket); dismiss() }
-            Button("Delete bucket and its expenses", role: .destructive) { store.deleteBucket(bucket, withExpenses: true); dismiss() }
-        }
     }
 
     private var hero: some View {

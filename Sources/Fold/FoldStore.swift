@@ -23,7 +23,18 @@ final class FoldStore {
            let decoded = try? JSONDecoder().decode(FoldData.self, from: raw) {
             data = decoded
         }
+        ensureBucket()
         rebuild()
+    }
+
+    /// Every expense lives in a bucket; there is always at least one bucket.
+    private func ensureBucket() {
+        if data.buckets.isEmpty { data.buckets = [Bucket(name: "General", symbol: "folder.fill")] }
+        let ids = Set(data.buckets.map(\.id))
+        let home = data.buckets[0].id
+        for i in data.expenses.indices where data.expenses[i].bucketID.map({ !ids.contains($0) }) ?? true {
+            data.expenses[i].bucketID = home
+        }
     }
 
     private func rebuild() {
@@ -121,10 +132,11 @@ final class FoldStore {
         data.buckets.removeAll { $0.id == bucket.id }
         if withExpenses {
             data.expenses.removeAll { $0.bucketID == bucket.id }
-        } else {
-            for i in data.expenses.indices where data.expenses[i].bucketID == bucket.id {
-                data.expenses[i].bucketID = nil
-            }
+        }
+        if data.buckets.isEmpty { data.buckets = [Bucket(name: "General", symbol: "folder.fill")] }
+        let home = data.buckets[0].id
+        for i in data.expenses.indices where data.expenses[i].bucketID == bucket.id {
+            data.expenses[i].bucketID = home
         }
         log(withExpenses ? "Deleted bucket \(bucket.name) and its expenses" : "Deleted bucket \(bucket.name)")
     }
@@ -220,6 +232,7 @@ final class FoldStore {
         if next.accounts.isEmpty { next.accounts = Category.defaultAccounts }
         next.activity.append(ActivityEntry(text: "Imported \(next.expenses.count) expenses and \(next.buckets.count) buckets"))
         data = next
+        ensureBucket()
     }
 
     private func log(_ text: String) {

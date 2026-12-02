@@ -24,7 +24,6 @@ struct BucketsView: View {
     @State private var query = ""
     @State private var showEmpty = false
     @State private var editingBucket: Bucket?
-    @State private var deletingBucket: Bucket?
 
     private var visible: [Bucket] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -55,7 +54,6 @@ struct BucketsView: View {
                     (Text("Overall, you spent ") + Text(store.grandTotal.inr).foregroundColor(.foldOrange).bold())
                         .font(.title2)
                     ForEach(active) { bucket in row(bucket) }
-                    if !store.expenses(in: nil).isEmpty { row(nil) }
                     if !empty.isEmpty {
                         if showEmpty { ForEach(empty) { row($0) } }
                         Button { showEmpty.toggle() } label: {
@@ -78,10 +76,6 @@ struct BucketsView: View {
             .navigationDestination(for: Bucket.self) { BucketDetailView(bucket: $0) }
             .sheet(isPresented: $showingNew) { BucketEditor(bucket: nil) }
             .sheet(item: $editingBucket) { BucketEditor(bucket: $0) }
-            .confirmationDialog("Delete \(deletingBucket?.name ?? "bucket")?", isPresented: Binding(get: { deletingBucket != nil }, set: { if !$0 { deletingBucket = nil } }), titleVisibility: .visible) {
-                Button("Delete bucket, keep expenses") { if let b = deletingBucket { store.deleteBucket(b) }; deletingBucket = nil }
-                Button("Delete bucket and its expenses", role: .destructive) { if let b = deletingBucket { store.deleteBucket(b, withExpenses: true) }; deletingBucket = nil }
-            }
         }
     }
 
@@ -104,13 +98,14 @@ struct BucketsView: View {
             }
         }
         if let bucket {
-            NavigationLink(value: bucket) { content }.buttonStyle(.plain)
+            NavigationLink(value: bucket) { content.contentShape(.rect) }.buttonStyle(.plain)
                 .contextMenu {
                     Button("Edit", systemImage: "pencil") { editingBucket = bucket }
-                    Button("Delete", systemImage: "trash", role: .destructive) { deletingBucket = bucket }
+                    Menu("Delete", systemImage: "trash") {
+                        Button("Delete bucket, move expenses to \(store.buckets.first { $0.id != bucket.id }?.name ?? "General")") { store.deleteBucket(bucket) }
+                        Button("Delete bucket and its expenses", role: .destructive) { store.deleteBucket(bucket, withExpenses: true) }
+                    }
                 }
-        } else {
-            NavigationLink(value: Bucket.none) { content }.buttonStyle(.plain)
         }
     }
 }
