@@ -77,7 +77,7 @@ struct BucketsManager: View {
                 }
                 .tint(.primary)
             }
-            .onDelete { $0.map { store.buckets[$0] }.forEach(store.deleteBucket) }
+            .onDelete { $0.map { store.buckets[$0] }.forEach { store.deleteBucket($0) } }
         }
         .navigationTitle("Buckets")
         .toolbar { Button("Add", systemImage: "plus") { adding = true } }
