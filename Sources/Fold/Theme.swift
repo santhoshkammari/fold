@@ -1,12 +1,12 @@
 import SwiftUI
 
 extension Color {
-    static let foldBG = Color(red: 0.122, green: 0.133, blue: 0.141)
-    static let foldCard = Color(red: 0.17, green: 0.18, blue: 0.19)
-    static let foldBar = Color(red: 0.24, green: 0.25, blue: 0.26)
+    static let foldBG = Color(.systemBackground)
+    static let foldCard = Color(.secondarySystemBackground)
+    static let foldBar = Color(.tertiarySystemFill)
     static let foldGreen = Color(red: 0.31, green: 0.66, blue: 0.54)
     static let foldOrange = Color(red: 0.88, green: 0.39, blue: 0.17)
-    static let foldMuted = Color(white: 0.62)
+    static let foldMuted = Color.secondary
 }
 
 struct BucketPalette {
@@ -41,7 +41,7 @@ struct CircleIconButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .frame(width: 52, height: 52)
         }
         .buttonStyle(.plain)
@@ -61,7 +61,7 @@ struct Chip: View {
         }
         .font(.subheadline)
         .padding(.horizontal, 18).padding(.vertical, 12)
-        .foregroundStyle(.white)
+        .foregroundStyle(.primary)
         .glassEffect(.regular.tint(filled ? Color.foldOrange.opacity(0.7) : nil).interactive(), in: .capsule)
     }
 }
@@ -69,5 +69,19 @@ struct Chip: View {
 extension Decimal {
     var inr: String {
         formatted(.currency(code: "INR").locale(Locale(identifier: "en_IN")))
+    }
+}
+
+enum Appearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
     }
 }

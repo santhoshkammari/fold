@@ -11,6 +11,7 @@ final class FoldStore {
     private(set) var grandTotal: Decimal = 0
     private var byBucket: [UUID?: [Expense]] = [:]
     private var totals: [UUID?: Decimal] = [:]
+    private var categoryByID: [String: Category] = [:]
     var activeBucketID: UUID?
 
     private static var fileURL: URL {
@@ -18,9 +19,10 @@ final class FoldStore {
     }
 
     init() {
-        guard let raw = try? Data(contentsOf: Self.fileURL),
-              let decoded = try? JSONDecoder().decode(FoldData.self, from: raw) else { return }
-        data = decoded
+        if let raw = try? Data(contentsOf: Self.fileURL),
+           let decoded = try? JSONDecoder().decode(FoldData.self, from: raw) {
+            data = decoded
+        }
         rebuild()
     }
 
@@ -29,18 +31,18 @@ final class FoldStore {
         byBucket = Dictionary(grouping: expenses, by: \.bucketID)
         totals = byBucket.mapValues { $0.reduce(0) { $0 + $1.amount } }
         grandTotal = totals.values.reduce(0, +)
+        categoryByID = Dictionary(data.categories.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     }
 
     var buckets: [Bucket] { data.buckets }
+    var categories: [Category] { data.categories }
+    var accounts: [String] { data.accounts }
     var activity: [ActivityEntry] { data.activity.sorted { $0.date > $1.date } }
 
-    func expenses(in bucket: Bucket?) -> [Expense] {
-        byBucket[bucket?.id] ?? []
-    }
+    func category(_ id: String) -> Category { categoryByID[id] ?? .fallback }
 
-    func total(for bucket: Bucket?) -> Decimal {
-        totals[bucket?.id] ?? 0
-    }
+    func expenses(in bucket: Bucket?) -> [Expense] { byBucket[bucket?.id] ?? [] }
+    func total(for bucket: Bucket?) -> Decimal { totals[bucket?.id] ?? 0 }
 
     func totalsByAccount(in bucket: Bucket?) -> [(account: String, total: Decimal)] {
         Dictionary(grouping: expenses(in: bucket), by: \.paidWith)
@@ -49,8 +51,12 @@ final class FoldStore {
     }
 
     func totalsByCategory(in bucket: Bucket?) -> [(category: Category, total: Decimal)] {
-        Dictionary(grouping: expenses(in: bucket), by: \.category)
-            .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }
+        totalsByCategory(of: expenses(in: bucket))
+    }
+
+    func totalsByCategory(of list: [Expense]) -> [(category: Category, total: Decimal)] {
+        Dictionary(grouping: list, by: \.category)
+            .map { (category($0.key), $0.value.reduce(0) { $0 + $1.amount }) }
             .sorted { $0.total > $1.total }
     }
 
@@ -58,8 +64,20 @@ final class FoldStore {
         data.buckets.first { $0.id == id }?.name ?? "No bucket"
     }
 
+    /// Picks the category whose keywords cover the most characters of the text.
+    func detectCategory(_ text: String) -> String {
+        let lower = text.lowercased()
+        guard !lower.isEmpty else { return "other" }
+        var best: (id: String, score: Int)?
+        for c in data.categories {
+            let score = c.keywords.map { $0.lowercased() }.filter { !$0.isEmpty && lower.contains($0) }.reduce(0) { $0 + $1.count }
+            if score > (best?.score ?? 0) { best = (c.id, score) }
+        }
+        return best?.id ?? "other"
+    }
+
     /// Learns from history: the past expense whose title shares the most words wins (Jaccard >= 0.5).
-    func suggestion(for title: String) -> (category: Category, bucketID: UUID?)? {
+    func suggestion(for title: String) -> (category: String, bucketID: UUID?)? {
         let words = Self.words(title)
         guard !words.isEmpty else { return nil }
         var best: (score: Double, expense: Expense)?
@@ -82,11 +100,19 @@ final class FoldStore {
         Set(s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 2 })
     }
 
+    // MARK: Buckets
+
     func addBucket(name: String, symbol: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         data.buckets.append(Bucket(name: trimmed, symbol: symbol))
         log("Created bucket \(trimmed)")
+    }
+
+    func updateBucket(_ bucket: Bucket) {
+        guard let i = data.buckets.firstIndex(where: { $0.id == bucket.id }) else { return }
+        data.buckets[i] = bucket
+        log("Edited bucket \(bucket.name)")
     }
 
     func deleteBucket(_ bucket: Bucket) {
@@ -96,6 +122,52 @@ final class FoldStore {
         }
         log("Deleted bucket \(bucket.name)")
     }
+
+    // MARK: Categories and accounts
+
+    func saveCategory(_ category: Category) {
+        if let i = data.categories.firstIndex(where: { $0.id == category.id }) {
+            data.categories[i] = category
+        } else {
+            data.categories.append(category)
+        }
+        log("Saved category \(category.title)")
+    }
+
+    func deleteCategory(_ category: Category) {
+        data.categories.removeAll { $0.id == category.id }
+        for i in data.expenses.indices where data.expenses[i].category == category.id {
+            data.expenses[i].category = "other"
+        }
+        log("Deleted category \(category.title)")
+    }
+
+    func resetCategories() {
+        data.categories = Category.defaults
+        log("Reset categories")
+    }
+
+    func addAccount(_ name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !data.accounts.contains(trimmed) else { return }
+        data.accounts.append(trimmed)
+        log("Added paid-with option \(trimmed)")
+    }
+
+    func renameAccount(_ old: String, to new: String) {
+        let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let i = data.accounts.firstIndex(of: old) else { return }
+        data.accounts[i] = trimmed
+        for j in data.expenses.indices where data.expenses[j].paidWith == old { data.expenses[j].paidWith = trimmed }
+        log("Renamed \(old) to \(trimmed)")
+    }
+
+    func deleteAccount(_ name: String) {
+        data.accounts.removeAll { $0 == name }
+        log("Removed paid-with option \(name)")
+    }
+
+    // MARK: Expenses
 
     func add(_ expense: Expense) {
         data.expenses.append(expense)
@@ -111,6 +183,37 @@ final class FoldStore {
     func delete(_ expense: Expense) {
         data.expenses.removeAll { $0.id == expense.id }
         log("Deleted \(expense.title)")
+    }
+
+    // MARK: Export and import
+
+    func exportFile() throws -> URL {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        let raw = try encoder.encode(ExportFile(exportedAt: .now, data: data))
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        let url = URL.temporaryDirectory.appending(path: "Fold-\(stamp.string(from: .now)).json")
+        try raw.write(to: url, options: .atomic)
+        return url
+    }
+
+    static func decodeImport(_ raw: Data) throws -> FoldData {
+        let iso = JSONDecoder()
+        iso.dateDecodingStrategy = .iso8601
+        if let file = try? iso.decode(ExportFile.self, from: raw) { return file.data }
+        if let bare = try? iso.decode(FoldData.self, from: raw) { return bare }
+        return try JSONDecoder().decode(FoldData.self, from: raw)
+    }
+
+    func replaceAll(with imported: FoldData) {
+        var next = imported
+        if next.categories.isEmpty { next.categories = Category.defaults }
+        if next.accounts.isEmpty { next.accounts = Category.defaultAccounts }
+        next.activity.append(ActivityEntry(text: "Imported \(next.expenses.count) expenses and \(next.buckets.count) buckets"))
+        data = next
     }
 
     private func log(_ text: String) {

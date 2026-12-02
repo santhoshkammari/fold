@@ -6,10 +6,7 @@ struct ChartsView: View {
 
     private struct MonthTotal: Identifiable { let id = UUID(); let month: Date; let total: Double }
 
-    private var categories: [(category: Category, total: Decimal)] {
-        Dictionary(grouping: store.expenses, by: \.category)
-            .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }.sorted { $0.total > $1.total }
-    }
+    private var categories: [(category: Category, total: Decimal)] { store.totalsByCategory(of: store.expenses) }
 
     private var months: [MonthTotal] {
         let grouped = Dictionary(grouping: store.expenses) {
@@ -30,12 +27,12 @@ struct ChartsView: View {
                             .frame(maxWidth: .infinity).padding(.top, 60)
                     } else {
                         Text("By category").font(.headline)
-                        Chart(categories, id: \.category) { item in
+                        Chart(categories, id: \.category.id) { item in
                             SectorMark(angle: .value("Spent", NSDecimalNumber(decimal: item.total).doubleValue), innerRadius: .ratio(0.55))
                                 .foregroundStyle(item.category.tint)
                         }
                         .frame(height: 240)
-                        ForEach(categories, id: \.category) { item in
+                        ForEach(categories, id: \.category.id) { item in
                             HStack {
                                 Image(systemName: item.category.symbol).foregroundStyle(item.category.tint).frame(width: 28)
                                 Text(item.category.title)

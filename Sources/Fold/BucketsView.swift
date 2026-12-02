@@ -41,7 +41,7 @@ struct BucketsView: View {
                         Button { showingNew = true } label: {
                             Text("Create bucket").fontWeight(.semibold)
                                 .padding(.horizontal, 22).padding(.vertical, 15)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                         }
                         .buttonStyle(.plain)
                         .glassEffect(.regular.interactive(), in: .capsule)
@@ -74,7 +74,7 @@ struct BucketsView: View {
             .background(Color.foldBG)
             .overlay(alignment: .bottomTrailing) { AddButtons(onAdd: onAdd).padding(.trailing, 20).padding(.bottom, 12) }
             .navigationDestination(for: Bucket.self) { BucketDetailView(bucket: $0) }
-            .sheet(isPresented: $showingNew) { NewBucketView() }
+            .sheet(isPresented: $showingNew) { BucketEditor(bucket: nil) }
         }
     }
 
@@ -85,7 +85,7 @@ struct BucketsView: View {
             BucketTile(bucket: bucket)
             VStack(alignment: .leading, spacing: 8) {
                 Text(bucket?.name ?? "No bucket").font(.title3)
-                ForEach(Array(top), id: \.category) { item in
+                ForEach(Array(top), id: \.category.id) { item in
                     Text("\(item.category.title) \(item.total.inr)")
                         .font(.subheadline).foregroundStyle(Color.foldMuted)
                 }
@@ -104,47 +104,3 @@ struct BucketsView: View {
     }
 }
 
-struct NewBucketView: View {
-    @Environment(FoldStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var symbol = "folder.fill"
-    @State private var chosen = false
-
-    private let symbols = ["folder.fill", "house.fill", "airplane", "cart.fill", "fork.knife", "figure.badminton",
-                           "car.fill", "creditcard.fill", "heart.fill", "tv.fill", "gift.fill", "graduationcap.fill",
-                           "fuelpump.fill", "cross.case.fill", "bag.fill", "bolt.fill", "pawprint.fill", "music.note"]
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 24) {
-                BucketTile(bucket: Bucket(name: name, symbol: symbol), size: 88)
-                TextField("Bucket name", text: $name)
-                    .font(.title2).multilineTextAlignment(.center)
-                    .onChange(of: name) { _, new in
-                        if !chosen, Category.detect(new) != .other { symbol = Category.detect(new).symbol }
-                    }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 14) {
-                    ForEach(symbols, id: \.self) { s in
-                        Button { symbol = s; chosen = true } label: {
-                            Image(systemName: s).font(.title3).frame(width: 46, height: 46)
-                                .background(symbol == s ? Color.foldGreen : Color.foldCard, in: RoundedRectangle(cornerRadius: 12))
-                                .foregroundStyle(.white)
-                        }
-                    }
-                }
-                Spacer()
-            }
-            .padding(24)
-            .background(Color.foldBG)
-            .navigationTitle("New bucket").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { store.addBucket(name: name, symbol: symbol); dismiss() }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-        }
-    }
-}

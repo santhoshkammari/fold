@@ -1,77 +1,72 @@
 import SwiftUI
 
-enum Category: String, Codable, CaseIterable, Identifiable {
-    case food, groceries, travel, fuel, shopping, bills, rent, sport, health
-    case entertainment, subscriptions, education, other
+struct Category: Identifiable, Codable, Hashable {
+    var id: String
+    var title: String
+    var symbol: String
+    var color: String
+    var keywords: [String]
 
-    var id: String { rawValue }
+    var tint: Color { Self.color(named: color) }
 
-    var title: String { rawValue.capitalized }
+    static let colorNames = ["orange", "green", "mint", "teal", "cyan", "blue", "indigo", "purple", "pink", "red", "yellow", "brown", "gray"]
 
-    var symbol: String {
-        switch self {
-        case .food: "fork.knife"
-        case .groceries: "cart.fill"
-        case .travel: "airplane"
-        case .fuel: "fuelpump.fill"
-        case .shopping: "bag.fill"
-        case .bills: "bolt.fill"
-        case .rent: "house.fill"
-        case .sport: "figure.badminton"
-        case .health: "cross.case.fill"
-        case .entertainment: "popcorn.fill"
-        case .subscriptions: "arrow.triangle.2.circlepath"
-        case .education: "book.fill"
-        case .other: "doc.plaintext"
+    static func color(named name: String) -> Color {
+        switch name {
+        case "orange": .orange
+        case "green": .green
+        case "mint": .mint
+        case "teal": .teal
+        case "cyan": .cyan
+        case "blue": .blue
+        case "indigo": .indigo
+        case "purple": .purple
+        case "pink": .pink
+        case "red": .red
+        case "yellow": .yellow
+        case "brown": .brown
+        default: .gray
         }
     }
 
-    var keywords: [String] {
-        switch self {
-        case .food: ["lunch", "dinner", "breakfast", "restaurant", "cafe", "coffee", "tea", "swiggy", "zomato", "biryani", "pizza", "burger", "snack", "meal", "food", "juice"]
-        case .groceries: ["grocery", "groceries", "vegetable", "fruit", "milk", "bigbasket", "blinkit", "zepto", "dmart", "supermarket", "kirana"]
-        case .travel: ["flight", "train", "bus", "uber", "ola", "rapido", "cab", "taxi", "metro", "hotel", "trip", "ticket", "irctc", "auto"]
-        case .fuel: ["petrol", "diesel", "fuel", "gas", "cng"]
-        case .shopping: ["amazon", "flipkart", "myntra", "shirt", "shoes", "clothes", "shopping", "mall", "gift"]
-        case .bills: ["electricity", "water", "internet", "wifi", "broadband", "recharge", "bill", "mobile", "airtel", "jio", "emi", "insurance"]
-        case .rent: ["rent", "maintenance", "deposit", "pg", "hostel"]
-        case .sport: ["badminton", "cricket", "gym", "football", "turf", "court", "yoga", "swim", "sports"]
-        case .health: ["doctor", "medicine", "pharmacy", "hospital", "clinic", "dental", "lab", "apollo", "medical"]
-        case .entertainment: ["movie", "cinema", "netflix", "concert", "game", "party", "pvr", "show", "bookmyshow"]
-        case .subscriptions: ["subscription", "prime", "spotify", "youtube", "icloud", "hotstar", "chatgpt", "membership"]
-        case .education: ["course", "udemy", "book", "tuition", "exam", "fee", "college", "class"]
-        case .other: []
-        }
-    }
+    static let fallback = Category(id: "other", title: "Other", symbol: "doc.plaintext", color: "gray", keywords: [])
 
-    var tint: Color {
-        switch self {
-        case .food: .orange
-        case .groceries: .green
-        case .travel: .cyan
-        case .fuel: .yellow
-        case .shopping: .pink
-        case .bills: .indigo
-        case .rent: .brown
-        case .sport: .mint
-        case .health: .red
-        case .entertainment: .purple
-        case .subscriptions: .teal
-        case .education: .blue
-        case .other: .gray
-        }
-    }
+    static let defaults: [Category] = [
+        Category(id: "food", title: "Food", symbol: "fork.knife", color: "orange",
+                 keywords: ["lunch", "dinner", "breakfast", "restaurant", "cafe", "coffee", "tea", "swiggy", "zomato", "biryani", "pizza", "burger", "snack", "meal", "food", "juice"]),
+        Category(id: "groceries", title: "Groceries", symbol: "cart.fill", color: "green",
+                 keywords: ["grocery", "groceries", "vegetable", "fruit", "milk", "bigbasket", "blinkit", "zepto", "dmart", "supermarket", "kirana"]),
+        Category(id: "travel", title: "Travel", symbol: "airplane", color: "cyan",
+                 keywords: ["flight", "train", "bus", "uber", "ola", "rapido", "cab", "taxi", "metro", "hotel", "trip", "ticket", "irctc", "auto"]),
+        Category(id: "fuel", title: "Fuel", symbol: "fuelpump.fill", color: "yellow", keywords: ["petrol", "diesel", "fuel", "gas", "cng"]),
+        Category(id: "shopping", title: "Shopping", symbol: "bag.fill", color: "pink",
+                 keywords: ["amazon", "flipkart", "myntra", "shirt", "shoes", "clothes", "shopping", "mall", "gift"]),
+        Category(id: "bills", title: "Bills", symbol: "bolt.fill", color: "indigo",
+                 keywords: ["electricity", "water", "internet", "wifi", "broadband", "recharge", "bill", "mobile", "airtel", "jio", "emi", "insurance"]),
+        Category(id: "rent", title: "Rent", symbol: "house.fill", color: "brown", keywords: ["rent", "maintenance", "deposit", "pg", "hostel"]),
+        Category(id: "sport", title: "Sport", symbol: "figure.badminton", color: "mint",
+                 keywords: ["badminton", "cricket", "gym", "football", "turf", "court", "yoga", "swim", "sports"]),
+        Category(id: "health", title: "Health", symbol: "cross.case.fill", color: "red",
+                 keywords: ["doctor", "medicine", "pharmacy", "hospital", "clinic", "dental", "lab", "apollo", "medical"]),
+        Category(id: "entertainment", title: "Entertainment", symbol: "popcorn.fill", color: "purple",
+                 keywords: ["movie", "cinema", "netflix", "concert", "game", "party", "pvr", "show", "bookmyshow"]),
+        Category(id: "subscriptions", title: "Subscriptions", symbol: "arrow.triangle.2.circlepath", color: "teal",
+                 keywords: ["subscription", "prime", "spotify", "youtube", "icloud", "hotstar", "chatgpt", "membership"]),
+        Category(id: "education", title: "Education", symbol: "book.fill", color: "blue",
+                 keywords: ["course", "udemy", "book", "tuition", "exam", "fee", "college", "class"]),
+        fallback,
+    ]
 
-    /// Scores every category by the total length of keywords found in the text; longest evidence wins.
-    static func detect(_ text: String) -> Category {
-        let lower = text.lowercased()
-        guard !lower.isEmpty else { return .other }
-        var best = Category.other
-        var bestScore = 0
-        for c in Category.allCases {
-            let score = c.keywords.filter { lower.contains($0) }.reduce(0) { $0 + $1.count }
-            if score > bestScore { best = c; bestScore = score }
-        }
-        return best
-    }
+    static let defaultAccounts = ["Bank", "Credit card", "UPI", "Cash"]
+}
+
+enum SymbolCatalog {
+    static let all = [
+        "folder.fill", "house.fill", "building.2.fill", "airplane", "car.fill", "bus.fill", "tram.fill", "bicycle",
+        "fuelpump.fill", "cart.fill", "bag.fill", "gift.fill", "fork.knife", "cup.and.saucer.fill", "wineglass.fill", "birthday.cake.fill",
+        "figure.badminton", "figure.run", "dumbbell.fill", "soccerball", "cross.case.fill", "pills.fill", "heart.fill", "pawprint.fill",
+        "bolt.fill", "wifi", "iphone", "tv.fill", "popcorn.fill", "gamecontroller.fill", "music.note", "headphones",
+        "book.fill", "graduationcap.fill", "briefcase.fill", "laptopcomputer", "creditcard.fill", "banknote.fill", "indianrupeesign", "chart.line.uptrend.xyaxis",
+        "arrow.triangle.2.circlepath", "scissors", "wrench.and.screwdriver.fill", "leaf.fill", "sun.max.fill", "star.fill", "camera.fill", "doc.plaintext",
+    ]
 }

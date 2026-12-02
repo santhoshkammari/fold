@@ -8,6 +8,17 @@ struct Bucket: Identifiable, Codable, Equatable, Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
+struct Place: Codable, Equatable {
+    var latitude: Double
+    var longitude: Double
+    var name: String?
+    var address: String
+    var city: String
+    var state: String
+    var pinCode: String
+    var country: String
+}
+
 struct Expense: Identifiable, Codable, Equatable {
     var id = UUID()
     var bucketID: UUID?
@@ -16,12 +27,13 @@ struct Expense: Identifiable, Codable, Equatable {
     var date: Date = .now
     var paidWith: String = "Bank"
     var note: String = ""
-    var category: Category = .other
+    var category: String = "other"
+    var place: Place?
 
-    init(bucketID: UUID? = nil, title: String, amount: Decimal, date: Date = .now,
-         paidWith: String = "Bank", note: String = "", category: Category = .other) {
+    init(bucketID: UUID? = nil, title: String, amount: Decimal, date: Date = .now, paidWith: String = "Bank",
+         note: String = "", category: String = "other", place: Place? = nil) {
         self.bucketID = bucketID; self.title = title; self.amount = amount; self.date = date
-        self.paidWith = paidWith; self.note = note; self.category = category
+        self.paidWith = paidWith; self.note = note; self.category = category; self.place = place
     }
 
     init(from decoder: Decoder) throws {
@@ -33,7 +45,8 @@ struct Expense: Identifiable, Codable, Equatable {
         date = try c.decode(Date.self, forKey: .date)
         paidWith = try c.decodeIfPresent(String.self, forKey: .paidWith) ?? "Bank"
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
-        category = try c.decodeIfPresent(Category.self, forKey: .category) ?? Category.detect(title)
+        category = try c.decodeIfPresent(String.self, forKey: .category) ?? "other"
+        place = try c.decodeIfPresent(Place.self, forKey: .place)
     }
 }
 
@@ -47,4 +60,24 @@ struct FoldData: Codable {
     var buckets: [Bucket] = []
     var expenses: [Expense] = []
     var activity: [ActivityEntry] = []
+    var categories: [Category] = Category.defaults
+    var accounts: [String] = Category.defaultAccounts
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        buckets = try c.decodeIfPresent([Bucket].self, forKey: .buckets) ?? []
+        expenses = try c.decodeIfPresent([Expense].self, forKey: .expenses) ?? []
+        activity = try c.decodeIfPresent([ActivityEntry].self, forKey: .activity) ?? []
+        categories = try c.decodeIfPresent([Category].self, forKey: .categories) ?? Category.defaults
+        accounts = try c.decodeIfPresent([String].self, forKey: .accounts) ?? Category.defaultAccounts
+    }
+}
+
+struct ExportFile: Codable {
+    var app = "Fold"
+    var version = 1
+    var exportedAt: Date
+    var data: FoldData
 }

@@ -10,6 +10,9 @@ struct BucketDetailView: View {
     @State private var showCharts = false
     @State private var showAllMonths = false
     @State private var confirmDelete = false
+    @State private var editingBucket = false
+
+    private var live: Bucket { store.buckets.first { $0.id == bucket.id } ?? bucket }
 
     private var months: [(month: Date, items: [Expense])] {
         let grouped = Dictionary(grouping: store.expenses(in: bucket)) {
@@ -58,6 +61,7 @@ struct BucketDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Button("Edit bucket", systemImage: "pencil") { editingBucket = true }
                     Button("Delete bucket", systemImage: "trash", role: .destructive) { confirmDelete = true }
                 } label: { Image(systemName: "gearshape") }
             }
@@ -65,6 +69,7 @@ struct BucketDetailView: View {
         .onAppear { store.activeBucketID = bucket.id }
         .onDisappear { store.activeBucketID = nil }
         .sheet(item: $editing) { ExpenseFormView(expense: $0, defaultBucketID: bucket.id, startWithScan: false) }
+        .sheet(isPresented: $editingBucket) { BucketEditor(bucket: live) }
         .sheet(isPresented: $showCharts) { BucketChartsSheet(bucket: bucket) }
         .confirmationDialog("Delete \(bucket.name)? Its expenses move to No bucket.", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete bucket", role: .destructive) { store.deleteBucket(bucket); dismiss() }
@@ -72,7 +77,7 @@ struct BucketDetailView: View {
     }
 
     private var hero: some View {
-        let palette = BucketPalette.forName(bucket.name)
+        let palette = BucketPalette.forName(live.name)
         return ZStack(alignment: .bottomLeading) {
             palette.gradient
             GeometryReader { geo in
@@ -84,8 +89,8 @@ struct BucketDetailView: View {
                     .offset(x: geo.size.width * 0.05, y: 140)
             }
             VStack(alignment: .leading, spacing: 12) {
-                Text(bucket.name).font(.system(size: 42, weight: .bold)).foregroundStyle(.white)
-                Label("\(store.expenses(in: bucket).count) expenses", systemImage: bucket.symbol)
+                Text(live.name).font(.system(size: 42, weight: .bold)).foregroundStyle(.white)
+                Label("\(store.expenses(in: bucket).count) expenses", systemImage: live.symbol)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(.black.opacity(0.35), in: Capsule())
@@ -136,6 +141,7 @@ struct BucketDetailView: View {
 }
 
 struct ExpenseRow: View {
+    @Environment(FoldStore.self) private var store
     let expense: Expense
 
     var body: some View {
@@ -145,14 +151,16 @@ struct ExpenseRow: View {
                 Text(expense.date.formatted(.dateTime.day())).font(.title3)
             }
             .foregroundStyle(Color.foldMuted).frame(width: 44)
+            let cat = store.category(expense.category)
             ZStack {
-                RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.93))
-                Image(systemName: expense.category.symbol).font(.title3).foregroundStyle(Color(white: 0.15))
+                RoundedRectangle(cornerRadius: 10).fill(Color.foldCard)
+                Image(systemName: cat.symbol).font(.title3).foregroundStyle(cat.tint)
             }
             .frame(width: 52, height: 52)
             VStack(alignment: .leading, spacing: 3) {
                 Text(expense.title).font(.title3).lineLimit(2)
-                Text("Paid with \(expense.paidWith)").font(.subheadline).foregroundStyle(Color.foldMuted)
+                Text(([ "Paid with \(expense.paidWith)" ] + (expense.place.map { [$0.city].filter { !$0.isEmpty } } ?? [])).joined(separator: " · "))
+                    .font(.subheadline).foregroundStyle(Color.foldMuted)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing) {
@@ -171,12 +179,12 @@ struct BucketChartsSheet: View {
         let items = store.totalsByCategory(in: bucket)
         VStack(alignment: .leading, spacing: 16) {
             Text("\(bucket.name) by category").font(.title3.bold())
-            Chart(items, id: \.category) { item in
+            Chart(items, id: \.category.id) { item in
                 SectorMark(angle: .value("Spent", NSDecimalNumber(decimal: item.total).doubleValue), innerRadius: .ratio(0.55))
                     .foregroundStyle(item.category.tint)
             }
             .frame(height: 240)
-            ForEach(items, id: \.category) { item in
+            ForEach(items, id: \.category.id) { item in
                 HStack {
                     Image(systemName: item.category.symbol).foregroundStyle(item.category.tint).frame(width: 28)
                     Text(item.category.title)

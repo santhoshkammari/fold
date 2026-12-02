@@ -21,7 +21,6 @@ struct RootView: View {
         .tint(.foldGreen)
         .tabBarMinimizeBehavior(.onScrollDown)
         .sheet(item: $form) { ExpenseFormView(expense: nil, defaultBucketID: store.activeBucketID, startWithScan: $0.scan) }
-        .preferredColorScheme(.dark)
     }
 }
 

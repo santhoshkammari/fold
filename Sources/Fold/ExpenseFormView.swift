@@ -15,20 +15,25 @@ struct ExpenseFormView: View {
     @State private var bucketID: UUID?
     @State private var paidWith = "Bank"
     @State private var note = ""
-    @State private var category = Category.other
+    @State private var categoryID = "other"
+    @State private var place: Place?
     @State private var categoryLocked = false
     @State private var bucketLocked = false
     @State private var showPicker = false
     @State private var photo: PhotosPickerItem?
     @State private var scanning = false
+    @State private var locating = false
+    @State private var locationError: String?
     @State private var showNote = false
+    @State private var showDate = false
     @FocusState private var focus: Field?
 
     enum Field { case title, amount }
-    private let accounts = ["Bank", "Credit card", "UPI", "Cash"]
 
+    private var category: Category { store.category(categoryID) }
     private var amount: Decimal? { Decimal(string: amountText.replacingOccurrences(of: ",", with: "")) }
     private var canSave: Bool { !title.trimmingCharacters(in: .whitespaces).isEmpty && (amount ?? 0) > 0 }
+    private var accountOptions: [String] { store.accounts.contains(paidWith) ? store.accounts : store.accounts + [paidWith] }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,7 +47,7 @@ struct ExpenseFormView: View {
                 Spacer()
             }
             .padding(.horizontal, 24).padding(.vertical, 14)
-            Divider().overlay(Color.foldBar)
+            Divider()
             Spacer()
             fields
             Spacer()
@@ -56,11 +61,13 @@ struct ExpenseFormView: View {
             TextField("Add a note", text: $note)
             Button("Done") {}
         }
+        .alert("Location", isPresented: Binding(get: { locationError != nil }, set: { if !$0 { locationError = nil } })) {
+            Button("OK") {}
+        } message: { Text(locationError ?? "") }
         .task {
             load()
             if startWithScan { showPicker = true } else { focus = .title }
         }
-        .preferredColorScheme(.dark)
     }
 
     private var topBar: some View {
@@ -80,7 +87,7 @@ struct ExpenseFormView: View {
         HStack(spacing: 8) {
             let b = store.buckets.first { $0.id == bucketID }
             BucketTile(bucket: b, size: 26)
-            Text(b?.name ?? "No bucket").foregroundStyle(.white)
+            Text(b?.name ?? "No bucket").foregroundStyle(.primary)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .glassEffect(.regular.interactive(), in: .capsule)
@@ -90,78 +97,123 @@ struct ExpenseFormView: View {
         VStack(spacing: 26) {
             HStack(spacing: 14) {
                 Menu {
-                    ForEach(Category.allCases) { c in
-                        Button(c.title, systemImage: c.symbol) { category = c; categoryLocked = true }
+                    ForEach(store.categories) { c in
+                        Button(c.title, systemImage: c.symbol) { categoryID = c.id; categoryLocked = true }
                     }
                 } label: {
-                    Image(systemName: category.symbol).font(.title2).foregroundStyle(.white)
+                    Image(systemName: category.symbol).font(.title2).foregroundStyle(category.tint)
                         .frame(width: 56, height: 56)
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.primary, lineWidth: 1))
                 }
                 VStack(spacing: 4) {
                     TextField("Enter a description", text: $title)
                         .font(.title2).focused($focus, equals: .title).submitLabel(.next)
                         .onSubmit { focus = .amount }
-                    Rectangle().fill(focus == .title ? Color.foldGreen : .white).frame(height: 2)
+                    Rectangle().fill(focus == .title ? Color.foldGreen : .primary).frame(height: 2)
                 }
             }
-            HStack(spacing: 12) {
-                Image(systemName: "indianrupeesign").font(.title2).foregroundStyle(.white)
+            HStack(spacing: 14) {
+                Image(systemName: "indianrupeesign").font(.title2)
                     .frame(width: 56, height: 56)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.primary, lineWidth: 1))
                 VStack(spacing: 4) {
                     TextField("0.00", text: $amountText)
                         .font(.system(size: 34, weight: .semibold)).keyboardType(.decimalPad)
                         .focused($focus, equals: .amount)
-                    Rectangle().fill(focus == .amount ? Color.foldGreen : .white).frame(height: 2)
+                    Rectangle().fill(focus == .amount ? Color.foldGreen : .primary).frame(height: 2)
                 }
             }
             HStack(spacing: 10) {
                 Text("Paid with")
                 Menu {
-                    ForEach(accounts, id: \.self) { a in Button(a) { paidWith = a } }
-                } label: {
-                    Text(paidWith).foregroundStyle(.white)
-                        .padding(.horizontal, 14).padding(.vertical, 6)
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(.white, lineWidth: 1))
-                }
+                    ForEach(accountOptions, id: \.self) { a in Button(a) { paidWith = a } }
+                } label: { pill(paidWith, color: .primary) }
                 Text("as").foregroundStyle(Color.foldMuted)
-                Text(category.title).foregroundStyle(category.tint).fontWeight(.semibold)
+                Menu {
+                    ForEach(store.categories) { c in
+                        Button(c.title, systemImage: c.symbol) { categoryID = c.id; categoryLocked = true }
+                    }
+                } label: { pill(category.title, color: category.tint) }
             }
+            if let place { placeCard(place) }
             if scanning { ProgressView("Reading receipt…") }
             if let expense {
                 Button("Delete expense", role: .destructive) { store.delete(expense); dismiss() }
             }
         }
-        .padding(.horizontal, 40)
+        .padding(.horizontal, 36)
+    }
+
+    private func pill(_ text: String, color: Color) -> some View {
+        Text(text).foregroundStyle(color).lineLimit(1)
+            .padding(.horizontal, 14).padding(.vertical, 7)
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.primary, lineWidth: 1))
+    }
+
+    private func placeCard(_ place: Place) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "mappin.circle.fill").font(.title2).foregroundStyle(Color.foldGreen)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(place.address).font(.subheadline)
+                Text([place.city, place.pinCode].filter { !$0.isEmpty }.joined(separator: " • "))
+                    .font(.footnote).foregroundStyle(Color.foldMuted)
+            }
+            Spacer(minLength: 0)
+            Button { self.place = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.foldMuted) }
+        }
+        .padding(14)
+        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    }
+
+    private var dateLabel: String {
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return "Today" }
+        if cal.isDateInYesterday(date) { return "Yesterday" }
+        return date.formatted(.dateTime.day().month(.abbreviated).year())
     }
 
     private var bottomBar: some View {
-        HStack {
-            Image(systemName: "calendar").font(.title2).foregroundStyle(Color.foldGreen)
-            DatePicker("", selection: $date, displayedComponents: .date).labelsHidden()
-            Spacer()
-            Image(systemName: "folder.fill").foregroundStyle(.orange)
-            Text(store.bucketName(bucketID)).lineLimit(1)
-            Spacer()
-            Button { showPicker = true } label: {
-                Image(systemName: "camera").font(.title3).foregroundStyle(Color.foldGreen)
-                    .frame(width: 48, height: 44).overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.foldGreen))
+        HStack(spacing: 14) {
+            Button { showDate = true } label: {
+                Text(dateLabel).font(.headline).foregroundStyle(.primary).padding(.horizontal, 6)
             }
-            Button { showNote = true } label: {
-                Image(systemName: note.isEmpty ? "square.and.pencil" : "note.text").font(.title3).foregroundStyle(Color.foldGreen)
-                    .frame(width: 48, height: 44).overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.foldGreen))
+            .popover(isPresented: $showDate) {
+                DatePicker("Date", selection: $date, in: ...Date.now.addingTimeInterval(86400 * 365), displayedComponents: .date)
+                    .datePickerStyle(.graphical).labelsHidden()
+                    .padding().frame(width: 340)
+                    .presentationCompactAdaptation(.popover)
             }
+            Spacer()
+            barButton(locating ? "hourglass" : (place == nil ? "location" : "location.fill")) { fetchLocation() }
+            barButton("camera") { showPicker = true }
+            barButton(note.isEmpty ? "square.and.pencil" : "note.text") { showNote = true }
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
         .glassEffect(.regular, in: .capsule)
         .padding(.horizontal, 12).padding(.bottom, 6)
     }
 
+    private func barButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.title3).foregroundStyle(Color.foldGreen)
+                .frame(width: 44, height: 40)
+        }
+    }
+
+    private func fetchLocation() {
+        guard !locating else { return }
+        locating = true
+        Task {
+            defer { locating = false }
+            do { place = try await LocationFetcher.current() }
+            catch { locationError = error.localizedDescription }
+        }
+    }
+
     private func autoFill(from text: String) {
         guard expense == nil else { return }
         let learned = store.suggestion(for: text)
-        if !categoryLocked { category = learned?.category ?? Category.detect(text) }
+        if !categoryLocked { categoryID = learned?.category ?? store.detectCategory(text) }
         if !bucketLocked {
             if let id = learned?.bucketID { bucketID = id }
             else if let match = store.bucketMatching(text) { bucketID = match.id }
@@ -181,9 +233,10 @@ struct ExpenseFormView: View {
         if let expense {
             title = expense.title; amountText = "\(expense.amount)"; date = expense.date
             bucketID = expense.bucketID; paidWith = expense.paidWith; note = expense.note
-            category = expense.category; categoryLocked = true; bucketLocked = true
-        } else if let id = defaultBucketID {
-            bucketID = id; bucketLocked = true
+            categoryID = expense.category; place = expense.place; categoryLocked = true; bucketLocked = true
+        } else {
+            paidWith = store.accounts.first ?? "Cash"
+            if let id = defaultBucketID { bucketID = id; bucketLocked = true }
         }
     }
 
@@ -192,7 +245,7 @@ struct ExpenseFormView: View {
         var item = expense ?? Expense(title: title, amount: amount)
         item.title = title.trimmingCharacters(in: .whitespaces)
         item.amount = amount; item.date = date; item.bucketID = bucketID
-        item.paidWith = paidWith; item.note = note; item.category = category
+        item.paidWith = paidWith; item.note = note; item.category = categoryID; item.place = place
         if expense == nil { store.add(item) } else { store.update(item) }
         dismiss()
     }
