@@ -1,38 +1,144 @@
 import SwiftUI
+import Charts
 
 struct BucketDetailView: View {
     @Environment(FoldStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
     let bucket: Bucket
     @State private var editing: Expense?
+    @State private var showBreakdown = true
+    @State private var showCharts = false
+    @State private var showAllMonths = false
+    @State private var confirmDelete = false
 
     private var months: [(month: Date, items: [Expense])] {
-        let items = store.expenses(in: bucket)
-        let grouped = Dictionary(grouping: items) {
+        let grouped = Dictionary(grouping: store.expenses(in: bucket)) {
             Calendar.current.dateInterval(of: .month, for: $0.date)?.start ?? $0.date
         }
         return grouped.keys.sorted(by: >).map { ($0, grouped[$0] ?? []) }
     }
 
     var body: some View {
-        List {
-            Section {
-                Text("Spent \(store.total(for: bucket).inr)")
-                    .font(.title3.bold()).foregroundStyle(.orange)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                hero
+                VStack(alignment: .leading, spacing: 18) {
+                    summary
+                    chips
+                    let shown = showAllMonths ? months : Array(months.prefix(2))
+                    ForEach(shown, id: \.month) { group in
+                        Text(group.month.formatted(.dateTime.month(.wide).year())).font(.headline)
+                        ForEach(group.items) { expense in
+                            Button { editing = expense } label: { ExpenseRow(expense: expense) }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button("Delete", systemImage: "trash", role: .destructive) { store.delete(expense) }
+                                }
+                        }
+                    }
+                    if months.count > 2 && !showAllMonths {
+                        Button { showAllMonths = true } label: {
+                            Text("Earlier months are hidden.\nTap to show \(months.count - 2) more")
+                                .multilineTextAlignment(.center).font(.footnote)
+                                .foregroundStyle(Color.foldMuted).frame(maxWidth: .infinity)
+                        }
+                    }
+                    if months.isEmpty {
+                        Text("No expenses yet. Tap Add expense.").foregroundStyle(Color.foldMuted)
+                            .frame(maxWidth: .infinity).padding(.top, 30)
+                    }
+                    Color.clear.frame(height: 160)
+                }
+                .padding(.horizontal, 20).padding(.top, 20)
             }
-            ForEach(months, id: \.month) { group in
-                Section(group.month.formatted(.dateTime.month(.wide).year())) {
-                    ForEach(group.items) { expense in
-                        Button { editing = expense } label: { ExpenseRow(expense: expense) }
-                            .tint(.primary)
-                    }
-                    .onDelete { offsets in
-                        offsets.map { group.items[$0] }.forEach(store.delete)
-                    }
+        }
+        .ignoresSafeArea(edges: .top)
+        .background(Color.foldBG)
+        .navigationBarBackButtonHidden()
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear { store.activeBucketID = bucket.id }
+        .onDisappear { store.activeBucketID = nil }
+        .sheet(item: $editing) { ExpenseFormView(expense: $0, defaultBucketID: bucket.id, startWithScan: false) }
+        .sheet(isPresented: $showCharts) { BucketChartsSheet(bucket: bucket) }
+        .confirmationDialog("Delete \(bucket.name)? Its expenses move to No bucket.", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete bucket", role: .destructive) { store.deleteBucket(bucket); dismiss() }
+        }
+    }
+
+    private var hero: some View {
+        let palette = BucketPalette.forName(bucket.name)
+        return ZStack(alignment: .bottomLeading) {
+            palette.gradient
+            GeometryReader { geo in
+                RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.08))
+                    .frame(width: geo.size.width * 0.5, height: 70).rotationEffect(.degrees(-8))
+                    .offset(x: geo.size.width * 0.35, y: 70)
+                RoundedRectangle(cornerRadius: 14).fill(.black.opacity(0.10))
+                    .frame(width: geo.size.width * 0.6, height: 50).rotationEffect(.degrees(6))
+                    .offset(x: geo.size.width * 0.05, y: 140)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                Text(bucket.name).font(.system(size: 42, weight: .bold)).foregroundStyle(.white)
+                Label("\(store.expenses(in: bucket).count) expenses", systemImage: bucket.symbol)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.black.opacity(0.35), in: Capsule())
+            }
+            .padding(20)
+        }
+        .frame(height: 290)
+        .overlay(alignment: .top) {
+            HStack {
+                CircleIconButton(symbol: "chevron.left") { dismiss() }
+                Spacer()
+                Menu {
+                    Button("Delete bucket", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                } label: {
+                    Image(systemName: "gearshape").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 48, height: 48).background(Color.white.opacity(0.18), in: Circle())
+                }
+            }
+            .padding(.horizontal, 20).padding(.top, 60)
+        }
+    }
+
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { withAnimation { showBreakdown.toggle() } } label: {
+                HStack {
+                    (Text("You spent ") + Text(store.total(for: bucket).inr).foregroundColor(.foldOrange).bold() + Text(" overall"))
+                        .font(.title3)
+                    Spacer()
+                    Image(systemName: showBreakdown ? "chevron.up" : "chevron.down").foregroundStyle(Color.foldMuted)
+                }
+            }
+            .buttonStyle(.plain)
+            if showBreakdown {
+                ForEach(store.totalsByAccount(in: bucket), id: \.account) { item in
+                    Text("with \(item.account) ").foregroundStyle(Color.foldMuted)
+                        + Text(item.total.inr).foregroundColor(.foldOrange)
+                }
+                .padding(.leading, 14)
+                .overlay(alignment: .leading) { Rectangle().fill(Color.foldBar).frame(width: 2) }
+            }
+        }
+    }
+
+    private var chips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack {
+                Chip(text: "This month \(monthTotal.inr)", filled: true)
+                Button { showCharts = true } label: { Chip(text: "Charts", symbol: "chart.pie.fill") }
+                Button { withAnimation { showAllMonths.toggle() } } label: {
+                    Chip(text: showAllMonths ? "Recent only" : "All months", symbol: "calendar")
                 }
             }
         }
-        .navigationTitle(bucket.name)
-        .sheet(item: $editing) { ExpenseFormView(expense: $0, defaultBucket: bucket) }
+    }
+
+    private var monthTotal: Decimal {
+        let now = Calendar.current.dateInterval(of: .month, for: .now)
+        return store.expenses(in: bucket).filter { now?.contains($0.date) ?? false }.reduce(0) { $0 + $1.amount }
     }
 }
 
@@ -40,19 +146,53 @@ struct ExpenseRow: View {
     let expense: Expense
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading) {
-                Text(expense.date.formatted(.dateTime.day().month(.abbreviated)))
-                    .font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: 12) {
+            VStack {
+                Text(expense.date.formatted(.dateTime.month(.abbreviated))).font(.subheadline)
+                Text(expense.date.formatted(.dateTime.day())).font(.title3)
             }
-            .frame(width: 48, alignment: .leading)
-            Image(systemName: "receipt").font(.title3)
-            VStack(alignment: .leading) {
-                Text(expense.title)
-                Text("Paid with \(expense.paidWith)").font(.caption).foregroundStyle(.secondary)
+            .foregroundStyle(Color.foldMuted).frame(width: 44)
+            ZStack {
+                RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.93))
+                Image(systemName: expense.category.symbol).font(.title3).foregroundStyle(Color(white: 0.15))
+            }
+            .frame(width: 52, height: 52)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(expense.title).font(.title3).lineLimit(2)
+                Text("Paid with \(expense.paidWith)").font(.subheadline).foregroundStyle(Color.foldMuted)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing) {
+                Text("you spent").font(.caption).foregroundStyle(Color.foldOrange)
+                Text(expense.amount.inr).font(.title3.weight(.semibold)).foregroundStyle(Color.foldOrange)
+            }
+        }
+    }
+}
+
+struct BucketChartsSheet: View {
+    @Environment(FoldStore.self) private var store
+    let bucket: Bucket
+
+    var body: some View {
+        let items = store.totalsByCategory(in: bucket)
+        VStack(alignment: .leading, spacing: 16) {
+            Text("\(bucket.name) by category").font(.title3.bold())
+            Chart(items, id: \.category) { item in
+                SectorMark(angle: .value("Spent", NSDecimalNumber(decimal: item.total).doubleValue), innerRadius: .ratio(0.55))
+                    .foregroundStyle(item.category.tint)
+            }
+            .frame(height: 240)
+            ForEach(items, id: \.category) { item in
+                HStack {
+                    Image(systemName: item.category.symbol).foregroundStyle(item.category.tint).frame(width: 28)
+                    Text(item.category.title)
+                    Spacer()
+                    Text(item.total.inr).foregroundStyle(Color.foldOrange)
+                }
             }
             Spacer()
-            Text(expense.amount.inr).foregroundStyle(.orange)
         }
+        .padding(24).background(Color.foldBG).presentationDetents([.medium, .large])
     }
 }

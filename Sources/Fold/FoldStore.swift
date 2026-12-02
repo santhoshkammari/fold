@@ -7,6 +7,7 @@ final class FoldStore {
     private(set) var data = FoldData() {
         didSet { save() }
     }
+    var activeBucketID: UUID?
 
     private static var fileURL: URL {
         URL.documentsDirectory.appending(path: "fold.json")
@@ -21,6 +22,7 @@ final class FoldStore {
     var buckets: [Bucket] { data.buckets }
     var expenses: [Expense] { data.expenses.sorted { $0.date > $1.date } }
     var activity: [ActivityEntry] { data.activity.sorted { $0.date > $1.date } }
+    var grandTotal: Decimal { data.expenses.reduce(0) { $0 + $1.amount } }
 
     func expenses(in bucket: Bucket?) -> [Expense] {
         expenses.filter { $0.bucketID == bucket?.id }
@@ -30,10 +32,44 @@ final class FoldStore {
         expenses(in: bucket).reduce(0) { $0 + $1.amount }
     }
 
-    var grandTotal: Decimal { data.expenses.reduce(0) { $0 + $1.amount } }
+    func totalsByAccount(in bucket: Bucket?) -> [(account: String, total: Decimal)] {
+        Dictionary(grouping: expenses(in: bucket), by: \.paidWith)
+            .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }
+            .sorted { $0.total > $1.total }
+    }
+
+    func totalsByCategory(in bucket: Bucket?) -> [(category: Category, total: Decimal)] {
+        Dictionary(grouping: expenses(in: bucket), by: \.category)
+            .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }
+            .sorted { $0.total > $1.total }
+    }
 
     func bucketName(_ id: UUID?) -> String {
         data.buckets.first { $0.id == id }?.name ?? "No bucket"
+    }
+
+    /// Learns from history: the past expense whose title shares the most words wins (Jaccard >= 0.5).
+    func suggestion(for title: String) -> (category: Category, bucketID: UUID?)? {
+        let words = Self.words(title)
+        guard !words.isEmpty else { return nil }
+        var best: (score: Double, expense: Expense)?
+        for e in expenses {
+            let other = Self.words(e.title)
+            let union = words.union(other).count
+            guard union > 0 else { continue }
+            let score = Double(words.intersection(other).count) / Double(union)
+            if score >= 0.5, score > (best?.score ?? 0) { best = (score, e) }
+        }
+        return best.map { ($0.expense.category, $0.expense.bucketID) }
+    }
+
+    func bucketMatching(_ title: String) -> Bucket? {
+        let lower = title.lowercased()
+        return data.buckets.first { !$0.name.isEmpty && lower.contains($0.name.lowercased()) }
+    }
+
+    private static func words(_ s: String) -> Set<String> {
+        Set(s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 2 })
     }
 
     func addBucket(name: String, symbol: String) {

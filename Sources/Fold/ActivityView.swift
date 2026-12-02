@@ -5,15 +5,28 @@ struct ActivityView: View {
 
     var body: some View {
         NavigationStack {
-            List(store.activity) { entry in
-                VStack(alignment: .leading) {
-                    Text(entry.text)
-                    Text(entry.date.formatted(date: .abbreviated, time: .shortened))
-                        .font(.caption).foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("Activity").font(.largeTitle.bold())
+                    ForEach(store.activity) { entry in
+                        HStack(spacing: 14) {
+                            Image(systemName: "clock.arrow.circlepath").font(.title3)
+                                .frame(width: 44, height: 44).background(Color.foldCard, in: Circle())
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(entry.text)
+                                Text(entry.date.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption).foregroundStyle(Color.foldMuted)
+                            }
+                        }
+                    }
+                    if store.activity.isEmpty {
+                        Text("No activity yet").foregroundStyle(Color.foldMuted).frame(maxWidth: .infinity).padding(.top, 60)
+                    }
+                    Color.clear.frame(height: 100)
                 }
+                .padding(20)
             }
-            .overlay { if store.activity.isEmpty { ContentUnavailableView("No activity yet", systemImage: "clock") } }
-            .navigationTitle("Activity")
+            .background(Color.foldBG)
         }
     }
 }
