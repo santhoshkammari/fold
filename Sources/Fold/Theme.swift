@@ -34,7 +34,7 @@ struct BucketPalette {
 
 struct CircleIconButton: View {
     let symbol: String
-    var fill: Color = Color.white.opacity(0.18)
+    var tint: Color?
     let action: () -> Void
 
     var body: some View {
@@ -42,9 +42,10 @@ struct CircleIconButton: View {
             Image(systemName: symbol)
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 48, height: 48)
-                .background(fill, in: Circle())
+                .frame(width: 52, height: 52)
         }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.tint(tint).interactive(), in: .circle)
     }
 }
 
@@ -54,15 +55,14 @@ struct Chip: View {
     var filled = false
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             if let symbol { Image(systemName: symbol) }
             Text(text).fontWeight(.semibold)
         }
         .font(.subheadline)
-        .padding(.horizontal, 16).padding(.vertical, 10)
+        .padding(.horizontal, 18).padding(.vertical, 12)
         .foregroundStyle(.white)
-        .background(filled ? Color.foldOrange : .clear, in: Capsule())
-        .overlay(Capsule().stroke(filled ? .clear : Color.white.opacity(0.8), lineWidth: 1))
+        .glassEffect(.regular.tint(filled ? Color.foldOrange.opacity(0.7) : nil).interactive(), in: .capsule)
     }
 }
 

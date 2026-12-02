@@ -22,7 +22,7 @@ struct BucketDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 hero
-                VStack(alignment: .leading, spacing: 18) {
+                LazyVStack(alignment: .leading, spacing: 22) {
                     summary
                     chips
                     let shown = showAllMonths ? months : Array(months.prefix(2))
@@ -47,15 +47,21 @@ struct BucketDetailView: View {
                         Text("No expenses yet. Tap Add expense.").foregroundStyle(Color.foldMuted)
                             .frame(maxWidth: .infinity).padding(.top, 30)
                     }
-                    Color.clear.frame(height: 160)
+                    Color.clear.frame(height: 200)
                 }
-                .padding(.horizontal, 20).padding(.top, 20)
+                .padding(.horizontal, 24).padding(.top, 24)
             }
         }
         .ignoresSafeArea(edges: .top)
         .background(Color.foldBG)
-        .navigationBarBackButtonHidden()
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Delete bucket", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                } label: { Image(systemName: "gearshape") }
+            }
+        }
         .onAppear { store.activeBucketID = bucket.id }
         .onDisappear { store.activeBucketID = nil }
         .sheet(item: $editing) { ExpenseFormView(expense: $0, defaultBucketID: bucket.id, startWithScan: false) }
@@ -84,22 +90,9 @@ struct BucketDetailView: View {
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(.black.opacity(0.35), in: Capsule())
             }
-            .padding(20)
+            .padding(24).padding(.bottom, 8)
         }
-        .frame(height: 290)
-        .overlay(alignment: .top) {
-            HStack {
-                CircleIconButton(symbol: "chevron.left") { dismiss() }
-                Spacer()
-                Menu {
-                    Button("Delete bucket", systemImage: "trash", role: .destructive) { confirmDelete = true }
-                } label: {
-                    Image(systemName: "gearshape").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 48, height: 48).background(Color.white.opacity(0.18), in: Circle())
-                }
-            }
-            .padding(.horizontal, 20).padding(.top, 60)
-        }
+        .frame(height: 330)
     }
 
     private var summary: some View {
@@ -126,7 +119,7 @@ struct BucketDetailView: View {
 
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack {
+            HStack(spacing: 12) {
                 Chip(text: "This month \(monthTotal.inr)", filled: true)
                 Button { showCharts = true } label: { Chip(text: "Charts", symbol: "chart.pie.fill") }
                 Button { withAnimation { showAllMonths.toggle() } } label: {
@@ -146,7 +139,7 @@ struct ExpenseRow: View {
     let expense: Expense
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             VStack {
                 Text(expense.date.formatted(.dateTime.month(.abbreviated))).font(.subheadline)
                 Text(expense.date.formatted(.dateTime.day())).font(.title3)

@@ -5,8 +5,12 @@ import Observation
 @Observable
 final class FoldStore {
     private(set) var data = FoldData() {
-        didSet { save() }
+        didSet { rebuild(); save() }
     }
+    private(set) var expenses: [Expense] = []
+    private(set) var grandTotal: Decimal = 0
+    private var byBucket: [UUID?: [Expense]] = [:]
+    private var totals: [UUID?: Decimal] = [:]
     var activeBucketID: UUID?
 
     private static var fileURL: URL {
@@ -17,19 +21,25 @@ final class FoldStore {
         guard let raw = try? Data(contentsOf: Self.fileURL),
               let decoded = try? JSONDecoder().decode(FoldData.self, from: raw) else { return }
         data = decoded
+        rebuild()
+    }
+
+    private func rebuild() {
+        expenses = data.expenses.sorted { $0.date > $1.date }
+        byBucket = Dictionary(grouping: expenses, by: \.bucketID)
+        totals = byBucket.mapValues { $0.reduce(0) { $0 + $1.amount } }
+        grandTotal = totals.values.reduce(0, +)
     }
 
     var buckets: [Bucket] { data.buckets }
-    var expenses: [Expense] { data.expenses.sorted { $0.date > $1.date } }
     var activity: [ActivityEntry] { data.activity.sorted { $0.date > $1.date } }
-    var grandTotal: Decimal { data.expenses.reduce(0) { $0 + $1.amount } }
 
     func expenses(in bucket: Bucket?) -> [Expense] {
-        expenses.filter { $0.bucketID == bucket?.id }
+        byBucket[bucket?.id] ?? []
     }
 
     func total(for bucket: Bucket?) -> Decimal {
-        expenses(in: bucket).reduce(0) { $0 + $1.amount }
+        totals[bucket?.id] ?? 0
     }
 
     func totalsByAccount(in bucket: Bucket?) -> [(account: String, total: Decimal)] {

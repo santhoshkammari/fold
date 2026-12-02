@@ -41,7 +41,7 @@ struct ExpenseFormView: View {
                 } label: { bucketChip }
                 Spacer()
             }
-            .padding(.horizontal, 20).padding(.vertical, 10)
+            .padding(.horizontal, 24).padding(.vertical, 14)
             Divider().overlay(Color.foldBar)
             Spacer()
             fields
@@ -67,13 +67,13 @@ struct ExpenseFormView: View {
         ZStack {
             Text(expense == nil ? "Add an expense" : "Edit expense").font(.headline)
             HStack {
-                CircleIconButton(symbol: "xmark", fill: Color.foldBar) { dismiss() }
+                CircleIconButton(symbol: "xmark") { dismiss() }
                 Spacer()
-                CircleIconButton(symbol: "checkmark", fill: canSave ? Color.foldGreen : Color.foldBar, action: save)
+                CircleIconButton(symbol: "checkmark", tint: canSave ? Color.foldGreen : nil, action: save)
                     .disabled(!canSave)
             }
         }
-        .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 12)
+        .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 16)
     }
 
     private var bucketChip: some View {
@@ -82,13 +82,13 @@ struct ExpenseFormView: View {
             BucketTile(bucket: b, size: 26)
             Text(b?.name ?? "No bucket").foregroundStyle(.white)
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(Color.foldBar, in: Capsule())
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .glassEffect(.regular.interactive(), in: .capsule)
     }
 
     private var fields: some View {
-        VStack(spacing: 18) {
-            HStack(spacing: 12) {
+        VStack(spacing: 26) {
+            HStack(spacing: 14) {
                 Menu {
                     ForEach(Category.allCases) { c in
                         Button(c.title, systemImage: c.symbol) { category = c; categoryLocked = true }
@@ -153,8 +153,9 @@ struct ExpenseFormView: View {
                     .frame(width: 48, height: 44).overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.foldGreen))
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(Color.foldBG)
+        .padding(.horizontal, 20).padding(.vertical, 12)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.horizontal, 12).padding(.bottom, 6)
     }
 
     private func autoFill(from text: String) {
