@@ -117,12 +117,16 @@ final class FoldStore {
         log("Edited bucket \(bucket.name)")
     }
 
-    func deleteBucket(_ bucket: Bucket) {
+    func deleteBucket(_ bucket: Bucket, withExpenses: Bool = false) {
         data.buckets.removeAll { $0.id == bucket.id }
-        for i in data.expenses.indices where data.expenses[i].bucketID == bucket.id {
-            data.expenses[i].bucketID = nil
+        if withExpenses {
+            data.expenses.removeAll { $0.bucketID == bucket.id }
+        } else {
+            for i in data.expenses.indices where data.expenses[i].bucketID == bucket.id {
+                data.expenses[i].bucketID = nil
+            }
         }
-        log("Deleted bucket \(bucket.name)")
+        log(withExpenses ? "Deleted bucket \(bucket.name) and its expenses" : "Deleted bucket \(bucket.name)")
     }
 
     // MARK: Categories and accounts

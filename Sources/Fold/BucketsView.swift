@@ -23,6 +23,8 @@ struct BucketsView: View {
     @State private var searching = false
     @State private var query = ""
     @State private var showEmpty = false
+    @State private var editingBucket: Bucket?
+    @State private var deletingBucket: Bucket?
 
     private var visible: [Bucket] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -75,6 +77,11 @@ struct BucketsView: View {
             .overlay(alignment: .bottomTrailing) { AddButtons(onAdd: onAdd).padding(.trailing, 20).padding(.bottom, 12) }
             .navigationDestination(for: Bucket.self) { BucketDetailView(bucket: $0) }
             .sheet(isPresented: $showingNew) { BucketEditor(bucket: nil) }
+            .sheet(item: $editingBucket) { BucketEditor(bucket: $0) }
+            .confirmationDialog("Delete \(deletingBucket?.name ?? "bucket")?", isPresented: Binding(get: { deletingBucket != nil }, set: { if !$0 { deletingBucket = nil } }), titleVisibility: .visible) {
+                Button("Delete bucket, keep expenses") { if let b = deletingBucket { store.deleteBucket(b) }; deletingBucket = nil }
+                Button("Delete bucket and its expenses", role: .destructive) { if let b = deletingBucket { store.deleteBucket(b, withExpenses: true) }; deletingBucket = nil }
+            }
         }
     }
 
@@ -98,6 +105,10 @@ struct BucketsView: View {
         }
         if let bucket {
             NavigationLink(value: bucket) { content }.buttonStyle(.plain)
+                .contextMenu {
+                    Button("Edit", systemImage: "pencil") { editingBucket = bucket }
+                    Button("Delete", systemImage: "trash", role: .destructive) { deletingBucket = bucket }
+                }
         } else {
             NavigationLink(value: Bucket.none) { content }.buttonStyle(.plain)
         }

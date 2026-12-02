@@ -78,8 +78,9 @@ struct BucketDetailView: View {
         .confirmationDialog("Delete this expense?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("Delete expense", role: .destructive) { if let deleting { store.delete(deleting) }; deleting = nil }
         }
-        .confirmationDialog("Delete \(bucket.name)? Its expenses move to No bucket.", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete bucket", role: .destructive) { store.deleteBucket(bucket); dismiss() }
+        .confirmationDialog("Delete \(bucket.name)", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete bucket, keep expenses") { store.deleteBucket(bucket); dismiss() }
+            Button("Delete bucket and its expenses", role: .destructive) { store.deleteBucket(bucket, withExpenses: true); dismiss() }
         }
     }
 
