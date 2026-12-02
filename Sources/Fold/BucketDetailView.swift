@@ -11,6 +11,9 @@ struct BucketDetailView: View {
     @State private var showAllMonths = false
     @State private var confirmDelete = false
     @State private var editingBucket = false
+    @State private var deleting: Expense?
+
+    private var isNone: Bool { bucket.id == Bucket.noneID }
 
     private var live: Bucket { store.buckets.first { $0.id == bucket.id } ?? bucket }
 
@@ -35,7 +38,8 @@ struct BucketDetailView: View {
                             Button { editing = expense } label: { ExpenseRow(expense: expense) }
                                 .buttonStyle(.plain)
                                 .contextMenu {
-                                    Button("Delete", systemImage: "trash", role: .destructive) { store.delete(expense) }
+                                    Button("Edit", systemImage: "pencil") { editing = expense }
+                                    Button("Delete", systemImage: "trash", role: .destructive) { deleting = expense }
                                 }
                         }
                     }
@@ -60,17 +64,20 @@ struct BucketDetailView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
+                if !isNone { Menu {
                     Button("Edit bucket", systemImage: "pencil") { editingBucket = true }
                     Button("Delete bucket", systemImage: "trash", role: .destructive) { confirmDelete = true }
-                } label: { Image(systemName: "gearshape") }
+                } label: { Image(systemName: "gearshape") } }
             }
         }
-        .onAppear { store.activeBucketID = bucket.id }
+        .onAppear { store.activeBucketID = isNone ? nil : bucket.id }
         .onDisappear { store.activeBucketID = nil }
-        .sheet(item: $editing) { ExpenseFormView(expense: $0, defaultBucketID: bucket.id, startWithScan: false) }
+        .sheet(item: $editing) { ExpenseFormView(expense: $0, defaultBucketID: isNone ? nil : bucket.id, startWithScan: false) }
         .sheet(isPresented: $editingBucket) { BucketEditor(bucket: live) }
         .sheet(isPresented: $showCharts) { BucketChartsSheet(bucket: bucket) }
+        .confirmationDialog("Delete this expense?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+            Button("Delete expense", role: .destructive) { if let deleting { store.delete(deleting) }; deleting = nil }
+        }
         .confirmationDialog("Delete \(bucket.name)? Its expenses move to No bucket.", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete bucket", role: .destructive) { store.deleteBucket(bucket); dismiss() }
         }

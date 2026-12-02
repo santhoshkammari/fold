@@ -41,8 +41,10 @@ final class FoldStore {
 
     func category(_ id: String) -> Category { categoryByID[id] ?? .fallback }
 
-    func expenses(in bucket: Bucket?) -> [Expense] { byBucket[bucket?.id] ?? [] }
-    func total(for bucket: Bucket?) -> Decimal { totals[bucket?.id] ?? 0 }
+    private func key(_ bucket: Bucket?) -> UUID? { bucket?.id == Bucket.noneID ? nil : bucket?.id }
+
+    func expenses(in bucket: Bucket?) -> [Expense] { byBucket[key(bucket)] ?? [] }
+    func total(for bucket: Bucket?) -> Decimal { totals[key(bucket)] ?? 0 }
 
     func totalsByAccount(in bucket: Bucket?) -> [(account: String, total: Decimal)] {
         Dictionary(grouping: expenses(in: bucket), by: \.paidWith)

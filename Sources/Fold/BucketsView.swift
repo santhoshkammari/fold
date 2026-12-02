@@ -99,7 +99,7 @@ struct BucketsView: View {
         if let bucket {
             NavigationLink(value: bucket) { content }.buttonStyle(.plain)
         } else {
-            content
+            NavigationLink(value: Bucket.none) { content }.buttonStyle(.plain)
         }
     }
 }

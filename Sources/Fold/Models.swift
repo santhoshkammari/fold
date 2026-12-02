@@ -8,6 +8,11 @@ struct Bucket: Identifiable, Codable, Equatable, Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
+extension Bucket {
+    static let noneID = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+    static let none = Bucket(id: noneID, name: "No bucket", symbol: "tray.fill")
+}
+
 struct Place: Codable, Equatable {
     var latitude: Double
     var longitude: Double
