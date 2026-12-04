@@ -148,11 +148,12 @@ struct ExpenseRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            VStack {
+            VStack(spacing: 1) {
                 Text(expense.date.formatted(.dateTime.month(.abbreviated))).font(.subheadline)
                 Text(expense.date.formatted(.dateTime.day())).font(.title3)
+                Text(expense.date.formatted(.dateTime.hour().minute())).font(.caption2)
             }
-            .foregroundStyle(Color.foldMuted).frame(width: 44)
+            .foregroundStyle(Color.foldMuted).frame(width: 56)
             let cat = store.category(expense.category)
             ZStack {
                 RoundedRectangle(cornerRadius: 10).fill(Color.foldCard)
@@ -161,7 +162,9 @@ struct ExpenseRow: View {
             .frame(width: 52, height: 52)
             VStack(alignment: .leading, spacing: 3) {
                 Text(expense.title).font(.title3).lineLimit(2)
-                Text(([ "Paid with \(expense.paidWith)" ] + (expense.place.map { [$0.city].filter { !$0.isEmpty } } ?? [])).joined(separator: " · "))
+                Text(([ "Paid with \(expense.paidWith)", expense.date.formatted(.dateTime.hour().minute()) ]
+                        + (expense.place.map { [$0.city].filter { !$0.isEmpty } } ?? []))
+                        .joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(Color.foldMuted)
             }
             Spacer(minLength: 8)

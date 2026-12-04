@@ -30,14 +30,17 @@ struct Expense: Identifiable, Codable, Equatable {
     var title: String
     var amount: Decimal
     var date: Date = .now
+    /// When the expense was recorded, kept separate from the spend date.
+    var createdAt: Date = .now
     var paidWith: String = "Bank"
     var note: String = ""
     var category: String = "other"
     var place: Place?
 
-    init(bucketID: UUID? = nil, title: String, amount: Decimal, date: Date = .now, paidWith: String = "Bank",
-         note: String = "", category: String = "other", place: Place? = nil) {
+    init(bucketID: UUID? = nil, title: String, amount: Decimal, date: Date = .now, createdAt: Date = .now,
+         paidWith: String = "Bank", note: String = "", category: String = "other", place: Place? = nil) {
         self.bucketID = bucketID; self.title = title; self.amount = amount; self.date = date
+        self.createdAt = createdAt
         self.paidWith = paidWith; self.note = note; self.category = category; self.place = place
     }
 
@@ -48,6 +51,7 @@ struct Expense: Identifiable, Codable, Equatable {
         title = try c.decode(String.self, forKey: .title)
         amount = try c.decode(Decimal.self, forKey: .amount)
         date = try c.decode(Date.self, forKey: .date)
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? date
         paidWith = try c.decodeIfPresent(String.self, forKey: .paidWith) ?? "Bank"
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
         category = try c.decodeIfPresent(String.self, forKey: .category) ?? "other"

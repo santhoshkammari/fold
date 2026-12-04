@@ -188,8 +188,10 @@ final class FoldStore {
     // MARK: Expenses
 
     func add(_ expense: Expense) {
-        data.expenses.append(expense)
-        log("Added \(expense.title) \(expense.amount.inr) to \(bucketName(expense.bucketID))")
+        var item = expense
+        item.createdAt = .now
+        data.expenses.append(item)
+        log("Added \(item.title) \(item.amount.inr) to \(bucketName(item.bucketID))")
     }
 
     func update(_ expense: Expense) {

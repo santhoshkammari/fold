@@ -137,7 +137,11 @@ struct ExpenseFormView: View {
             if let place { placeCard(place) }
             if scanning { ProgressView("Reading receipt…") }
             if let expense {
-                Button("Delete expense", role: .destructive) { store.delete(expense); dismiss() }
+                VStack(spacing: 8) {
+                    Text("Recorded \(expense.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption).foregroundStyle(Color.foldMuted)
+                    Button("Delete expense", role: .destructive) { store.delete(expense); dismiss() }
+                }
             }
         }
         .padding(.horizontal, 36)
@@ -166,21 +170,33 @@ struct ExpenseFormView: View {
 
     private var dateLabel: String {
         let cal = Calendar.current
-        if cal.isDateInToday(date) { return "Today" }
-        if cal.isDateInYesterday(date) { return "Yesterday" }
-        return date.formatted(.dateTime.day().month(.abbreviated).year())
+        let time = date.formatted(.dateTime.hour().minute())
+        if cal.isDateInToday(date) { return "Today, \(time)" }
+        if cal.isDateInYesterday(date) { return "Yesterday, \(time)" }
+        return date.formatted(.dateTime.day().month(.abbreviated).year()) + ", " + time
     }
 
     private var bottomBar: some View {
         HStack(spacing: 14) {
             Button { showDate = true } label: {
-                Text(dateLabel).font(.headline).foregroundStyle(.primary).padding(.horizontal, 6)
+                Text(dateLabel).font(.headline).foregroundStyle(.primary)
+                    .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
             }
             .popover(isPresented: $showDate) {
-                DatePicker("Date", selection: $date, in: ...Date.now.addingTimeInterval(86400 * 365), displayedComponents: .date)
-                    .datePickerStyle(.graphical).labelsHidden()
-                    .padding().frame(width: 340)
-                    .presentationCompactAdaptation(.popover)
+                VStack(spacing: 10) {
+                    DatePicker("Date", selection: $date, in: ...Date.now.addingTimeInterval(86400 * 365), displayedComponents: .date)
+                        .datePickerStyle(.graphical).labelsHidden()
+                    Divider()
+                    HStack {
+                        Label("Time", systemImage: "clock")
+                        Spacer()
+                        DatePicker("Time", selection: $date, displayedComponents: .hourAndMinute)
+                            .labelsHidden()
+                    }
+                    .padding(.horizontal, 4)
+                }
+                .padding().frame(width: 340)
+                .presentationCompactAdaptation(.popover)
             }
             Spacer()
             barButton(locating ? "hourglass" : (place == nil ? "location" : "location.fill")) { fetchLocation() }
