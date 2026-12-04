@@ -49,6 +49,15 @@ struct CircleIconButton: View {
     }
 }
 
+struct PressableRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.975 : 1)
+            .opacity(configuration.isPressed ? 0.9 : 1)
+            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+    }
+}
+
 struct Chip: View {
     let text: String
     var symbol: String?
@@ -67,6 +76,8 @@ struct Chip: View {
 }
 
 extension Decimal {
+    var doubleValue: Double { NSDecimalNumber(decimal: self).doubleValue }
+
     var inr: String {
         formatted(.currency(code: "INR").locale(Locale(identifier: "en_IN")))
     }

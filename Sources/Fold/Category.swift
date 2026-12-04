@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct Category: Identifiable, Codable, Hashable {
+struct Category: Identifiable, Codable, Hashable, Sendable {
     var id: String
     var title: String
     var symbol: String

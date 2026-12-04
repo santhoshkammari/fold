@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 @MainActor
 @Observable
@@ -14,7 +15,7 @@ final class FoldStore {
     private var categoryByID: [String: Category] = [:]
     var activeBucketID: UUID?
 
-    private static var fileURL: URL {
+    nonisolated private static var fileURL: URL {
         URL.documentsDirectory.appending(path: "fold.json")
     }
 
@@ -29,11 +30,13 @@ final class FoldStore {
 
     /// Every expense lives in a bucket; there is always at least one bucket.
     private func ensureBucket() {
-        if data.buckets.isEmpty { data.buckets = [Bucket(name: "General", symbol: "folder.fill")] }
-        let ids = Set(data.buckets.map(\.id))
-        let home = data.buckets[0].id
-        for i in data.expenses.indices where data.expenses[i].bucketID.map({ !ids.contains($0) }) ?? true {
-            data.expenses[i].bucketID = home
+        withAnimation(.snappy) {
+            if data.buckets.isEmpty { data.buckets = [Bucket(name: "General", symbol: "folder.fill")] }
+            let ids = Set(data.buckets.map(\.id))
+            let home = data.buckets[0].id
+            for i in data.expenses.indices where data.expenses[i].bucketID.map({ !ids.contains($0) }) ?? true {
+                data.expenses[i].bucketID = home
+            }
         }
     }
 
@@ -118,70 +121,87 @@ final class FoldStore {
     func addBucket(name: String, symbol: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        data.buckets.append(Bucket(name: trimmed, symbol: symbol))
+        withAnimation(.snappy) { data.buckets.append(Bucket(name: trimmed, symbol: symbol)) }
+        Haptics.success()
         log("Created bucket \(trimmed)")
     }
 
     func updateBucket(_ bucket: Bucket) {
         guard let i = data.buckets.firstIndex(where: { $0.id == bucket.id }) else { return }
-        data.buckets[i] = bucket
+        withAnimation(.snappy) { data.buckets[i] = bucket }
+        Haptics.tap()
         log("Edited bucket \(bucket.name)")
     }
 
     func deleteBucket(_ bucket: Bucket, withExpenses: Bool = false) {
-        data.buckets.removeAll { $0.id == bucket.id }
-        if withExpenses {
-            data.expenses.removeAll { $0.bucketID == bucket.id }
+        withAnimation(.snappy) {
+            data.buckets.removeAll { $0.id == bucket.id }
+            if withExpenses {
+                data.expenses.removeAll { $0.bucketID == bucket.id }
+            }
+            if data.buckets.isEmpty { data.buckets = [Bucket(name: "General", symbol: "folder.fill")] }
+            let home = data.buckets[0].id
+            for i in data.expenses.indices where data.expenses[i].bucketID == bucket.id {
+                data.expenses[i].bucketID = home
+            }
         }
-        if data.buckets.isEmpty { data.buckets = [Bucket(name: "General", symbol: "folder.fill")] }
-        let home = data.buckets[0].id
-        for i in data.expenses.indices where data.expenses[i].bucketID == bucket.id {
-            data.expenses[i].bucketID = home
-        }
+        Haptics.impact()
         log(withExpenses ? "Deleted bucket \(bucket.name) and its expenses" : "Deleted bucket \(bucket.name)")
     }
 
     // MARK: Categories and accounts
 
     func saveCategory(_ category: Category) {
-        if let i = data.categories.firstIndex(where: { $0.id == category.id }) {
-            data.categories[i] = category
-        } else {
-            data.categories.append(category)
+        withAnimation(.snappy) {
+            if let i = data.categories.firstIndex(where: { $0.id == category.id }) {
+                data.categories[i] = category
+            } else {
+                data.categories.append(category)
+            }
         }
+        Haptics.success()
         log("Saved category \(category.title)")
     }
 
     func deleteCategory(_ category: Category) {
-        data.categories.removeAll { $0.id == category.id }
-        for i in data.expenses.indices where data.expenses[i].category == category.id {
-            data.expenses[i].category = "other"
+        withAnimation(.snappy) {
+            data.categories.removeAll { $0.id == category.id }
+            for i in data.expenses.indices where data.expenses[i].category == category.id {
+                data.expenses[i].category = "other"
+            }
         }
+        Haptics.impact()
         log("Deleted category \(category.title)")
     }
 
     func resetCategories() {
-        data.categories = Category.defaults
+        withAnimation(.snappy) { data.categories = Category.defaults }
+        Haptics.tap()
         log("Reset categories")
     }
 
     func addAccount(_ name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !data.accounts.contains(trimmed) else { return }
-        data.accounts.append(trimmed)
+        withAnimation(.snappy) { data.accounts.append(trimmed) }
+        Haptics.success()
         log("Added paid-with option \(trimmed)")
     }
 
     func renameAccount(_ old: String, to new: String) {
         let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let i = data.accounts.firstIndex(of: old) else { return }
-        data.accounts[i] = trimmed
-        for j in data.expenses.indices where data.expenses[j].paidWith == old { data.expenses[j].paidWith = trimmed }
+        withAnimation(.snappy) {
+            data.accounts[i] = trimmed
+            for j in data.expenses.indices where data.expenses[j].paidWith == old { data.expenses[j].paidWith = trimmed }
+        }
+        Haptics.tap()
         log("Renamed \(old) to \(trimmed)")
     }
 
     func deleteAccount(_ name: String) {
-        data.accounts.removeAll { $0 == name }
+        withAnimation(.snappy) { data.accounts.removeAll { $0 == name } }
+        Haptics.impact()
         log("Removed paid-with option \(name)")
     }
 
@@ -190,18 +210,21 @@ final class FoldStore {
     func add(_ expense: Expense) {
         var item = expense
         item.createdAt = .now
-        data.expenses.append(item)
+        withAnimation(.snappy) { data.expenses.append(item) }
+        Haptics.success()
         log("Added \(item.title) \(item.amount.inr) to \(bucketName(item.bucketID))")
     }
 
     func update(_ expense: Expense) {
         guard let i = data.expenses.firstIndex(where: { $0.id == expense.id }) else { return }
-        data.expenses[i] = expense
+        withAnimation(.snappy) { data.expenses[i] = expense }
+        Haptics.tap()
         log("Edited \(expense.title)")
     }
 
     func delete(_ expense: Expense) {
-        data.expenses.removeAll { $0.id == expense.id }
+        withAnimation(.snappy) { data.expenses.removeAll { $0.id == expense.id } }
+        Haptics.impact()
         log("Deleted \(expense.title)")
     }
 
@@ -233,15 +256,41 @@ final class FoldStore {
         if next.categories.isEmpty { next.categories = Category.defaults }
         if next.accounts.isEmpty { next.accounts = Category.defaultAccounts }
         next.activity.append(ActivityEntry(text: "Imported \(next.expenses.count) expenses and \(next.buckets.count) buckets"))
-        data = next
+        withAnimation(.snappy) { data = next }
         ensureBucket()
     }
 
     private func log(_ text: String) {
-        data.activity.append(ActivityEntry(text: text))
+        withAnimation(.snappy) { data.activity.append(ActivityEntry(text: text)) }
     }
 
+    // MARK: Saving
+
+    private var saveTask: Task<Void, Never>?
+
+    /// Writes shortly after the last change, off the main thread, so edits never hitch.
     private func save() {
+        saveTask?.cancel()
+        let snapshot = data
+        saveTask = Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            await Self.persist(snapshot)
+        }
+    }
+
+    /// Writes right now; called when the app leaves the foreground.
+    func flush() {
+        saveTask?.cancel()
+        saveTask = nil
+        Self.writeNow(data)
+    }
+
+    private static func persist(_ data: FoldData) async {
+        await Task.detached(priority: .utility) { writeNow(data) }.value
+    }
+
+    nonisolated private static func writeNow(_ data: FoldData) {
         guard let raw = try? JSONEncoder().encode(data) else { return }
         try? raw.write(to: Self.fileURL, options: .atomic)
     }

@@ -18,12 +18,14 @@ struct ActivityView: View {
                                     .font(.caption).foregroundStyle(Color.foldMuted)
                             }
                         }
+                        .transition(.opacity.combined(with: .offset(y: -8)))
                     }
                     if store.activity.isEmpty {
                         Text("No activity yet").foregroundStyle(Color.foldMuted).frame(maxWidth: .infinity).padding(.top, 60)
                     }
                     Color.clear.frame(height: 100)
                 }
+                .animation(.snappy, value: store.activity.count)
                 .padding(20)
             }
             .background(Color.foldBG)

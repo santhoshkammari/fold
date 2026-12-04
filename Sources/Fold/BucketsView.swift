@@ -37,7 +37,10 @@ struct BucketsView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 28) {
                     HStack {
-                        CircleIconButton(symbol: "magnifyingglass") { searching.toggle() }
+                        CircleIconButton(symbol: "magnifyingglass") {
+                            withAnimation(.snappy) { searching.toggle() }
+                            Haptics.select()
+                        }
                         Spacer()
                         Button { showingNew = true } label: {
                             Text("Create bucket").fontWeight(.semibold)
@@ -50,13 +53,24 @@ struct BucketsView: View {
                     if searching {
                         TextField("Search buckets", text: $query)
                             .padding(12).background(Color.foldCard, in: RoundedRectangle(cornerRadius: 12))
+                            .transition(.move(edge: .top).combined(with: .opacity))
                     }
-                    (Text("Overall, you spent ") + Text(store.grandTotal.inr).foregroundColor(.foldOrange).bold())
-                        .font(.title2)
+                    HStack(spacing: 5) {
+                        Text("Overall, you spent")
+                        Text(store.grandTotal.inr).foregroundColor(.foldOrange).bold()
+                            .contentTransition(.numericText(value: store.grandTotal.doubleValue))
+                    }
+                    .font(.title2)
                     ForEach(active) { bucket in row(bucket) }
                     if !empty.isEmpty {
-                        if showEmpty { ForEach(empty) { row($0) } }
-                        Button { showEmpty.toggle() } label: {
+                        if showEmpty {
+                            ForEach(empty) { row($0) }
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                        Button {
+                            withAnimation(.snappy) { showEmpty.toggle() }
+                            Haptics.select()
+                        } label: {
                             Text(showEmpty ? "Hide empty buckets" : "Show \(empty.count) empty buckets")
                                 .fontWeight(.semibold).foregroundStyle(Color.foldGreen)
                                 .frame(maxWidth: .infinity).padding(.vertical, 14)
@@ -95,10 +109,13 @@ struct BucketsView: View {
             VStack(alignment: .trailing) {
                 Text("you spent").font(.caption).foregroundStyle(Color.foldOrange)
                 Text(store.total(for: bucket).inr).font(.title3.weight(.semibold)).foregroundStyle(Color.foldOrange)
+                    .contentTransition(.numericText(value: store.total(for: bucket).doubleValue))
             }
         }
         if let bucket {
-            NavigationLink(value: bucket) { content.contentShape(.rect) }.buttonStyle(.plain)
+            NavigationLink(value: bucket) { content.contentShape(.rect) }
+                .buttonStyle(PressableRowStyle())
+                .simultaneousGesture(TapGesture().onEnded { Haptics.tap() })
                 .contextMenu {
                     Button("Edit", systemImage: "pencil") { editingBucket = bucket }
                     Menu("Delete", systemImage: "trash") {

@@ -4,6 +4,7 @@ import Charts
 struct BucketDetailView: View {
     @Environment(FoldStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let bucket: Bucket
     @State private var editing: Expense?
     @State private var showBreakdown = true
@@ -22,9 +23,15 @@ struct BucketDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
+        let motionOff = reduceMotion
+        return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 hero
+                    .scrollTransition(.interactive, axis: .vertical) { content, phase in
+                        content
+                            .scaleEffect(motionOff || phase.isIdentity ? 1 : 0.96, anchor: .top)
+                            .opacity(phase.isIdentity ? 1 : 0.75)
+                    }
                 LazyVStack(alignment: .leading, spacing: 22) {
                     summary
                     chips
@@ -32,25 +39,36 @@ struct BucketDetailView: View {
                     ForEach(shown, id: \.month) { group in
                         Text(group.month.formatted(.dateTime.month(.wide).year())).font(.headline)
                         ForEach(group.items) { expense in
-                            ExpenseRow(expense: expense)
-                                .contentShape(.rect)
-                                .onTapGesture { editing = expense }
-                                .contextMenu {
-                                    Button("Edit", systemImage: "pencil") { editing = expense }
-                                    Button("Delete", systemImage: "trash", role: .destructive) { store.delete(expense) }
-                                }
+                            Button {
+                                Haptics.tap()
+                                editing = expense
+                            } label: {
+                                ExpenseRow(expense: expense).contentShape(.rect)
+                            }
+                            .buttonStyle(PressableRowStyle())
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -8)),
+                                                    removal: .opacity.combined(with: .scale(scale: 0.96))))
+                            .contextMenu {
+                                Button("Edit", systemImage: "pencil") { editing = expense }
+                                Button("Delete", systemImage: "trash", role: .destructive) { store.delete(expense) }
+                            }
                         }
                     }
                     if months.count > 2 && !showAllMonths {
-                        Button { showAllMonths = true } label: {
+                        Button {
+                            withAnimation(.snappy) { showAllMonths = true }
+                            Haptics.select()
+                        } label: {
                             Text("Earlier months are hidden.\nTap to show \(months.count - 2) more")
                                 .multilineTextAlignment(.center).font(.footnote)
                                 .foregroundStyle(Color.foldMuted).frame(maxWidth: .infinity)
                         }
+                        .transition(.opacity)
                     }
                     if months.isEmpty {
                         Text("No expenses yet. Tap Add expense.").foregroundStyle(Color.foldMuted)
                             .frame(maxWidth: .infinity).padding(.top, 30)
+                            .transition(.opacity)
                     }
                     Color.clear.frame(height: 200)
                 }
@@ -104,22 +122,35 @@ struct BucketDetailView: View {
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation { showBreakdown.toggle() } } label: {
-                HStack {
-                    (Text("You spent ") + Text(store.total(for: bucket).inr).foregroundColor(.foldOrange).bold() + Text(" overall"))
-                        .font(.title3)
+            Button {
+                withAnimation(.snappy) { showBreakdown.toggle() }
+                Haptics.select()
+            } label: {
+                HStack(spacing: 4) {
+                    Text("You spent")
+                    Text(store.total(for: bucket).inr).foregroundColor(.foldOrange).bold()
+                        .contentTransition(.numericText(value: store.total(for: bucket).doubleValue))
+                    Text("overall")
                     Spacer()
-                    Image(systemName: showBreakdown ? "chevron.up" : "chevron.down").foregroundStyle(Color.foldMuted)
+                    Image(systemName: showBreakdown ? "chevron.up" : "chevron.down")
+                        .foregroundStyle(Color.foldMuted)
+                        .contentTransition(.symbolEffect(.replace))
                 }
+                .font(.title3)
             }
             .buttonStyle(.plain)
             if showBreakdown {
                 ForEach(store.totalsByAccount(in: bucket), id: \.account) { item in
-                    Text("with \(item.account) ").foregroundStyle(Color.foldMuted)
-                        + Text(item.total.inr).foregroundColor(.foldOrange)
+                    HStack(spacing: 4) {
+                        Text("with \(item.account)")
+                        Text(item.total.inr).foregroundColor(.foldOrange)
+                            .contentTransition(.numericText(value: item.total.doubleValue))
+                    }
+                    .foregroundStyle(Color.foldMuted)
                 }
                 .padding(.leading, 14)
                 .overlay(alignment: .leading) { Rectangle().fill(Color.foldBar).frame(width: 2) }
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
@@ -128,8 +159,13 @@ struct BucketDetailView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
                 Chip(text: "This month \(monthTotal.inr)", filled: true)
-                Button { showCharts = true } label: { Chip(text: "Charts", symbol: "chart.pie.fill") }
-                Button { withAnimation { showAllMonths.toggle() } } label: {
+                Button { Haptics.select(); showCharts = true } label: {
+                    Chip(text: "Charts", symbol: "chart.pie.fill")
+                }
+                Button {
+                    withAnimation(.snappy) { showAllMonths.toggle() }
+                    Haptics.select()
+                } label: {
                     Chip(text: showAllMonths ? "Recent only" : "All months", symbol: "calendar")
                 }
             }
@@ -149,9 +185,9 @@ struct ExpenseRow: View {
     var body: some View {
         HStack(spacing: 14) {
             VStack(spacing: 1) {
-                Text(expense.date.formatted(.dateTime.month(.abbreviated))).font(.subheadline)
-                Text(expense.date.formatted(.dateTime.day())).font(.title3)
-                Text(expense.date.formatted(.dateTime.hour().minute())).font(.caption2)
+                Text(expense.date, format: .dateTime.month(.abbreviated)).font(.subheadline)
+                Text(expense.date, format: .dateTime.day()).font(.title3)
+                Text(expense.date, format: .dateTime.hour().minute()).font(.caption2)
             }
             .foregroundStyle(Color.foldMuted).frame(width: 56)
             let cat = store.category(expense.category)
@@ -185,10 +221,11 @@ struct BucketChartsSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("\(bucket.name) by category").font(.title3.bold())
             Chart(items, id: \.category.id) { item in
-                SectorMark(angle: .value("Spent", NSDecimalNumber(decimal: item.total).doubleValue), innerRadius: .ratio(0.55))
+                SectorMark(angle: .value("Spent", item.total.doubleValue), innerRadius: .ratio(0.55))
                     .foregroundStyle(item.category.tint)
             }
             .frame(height: 240)
+            .animation(.snappy, value: store.expenses.count)
             ForEach(items, id: \.category.id) { item in
                 HStack {
                     Image(systemName: item.category.symbol).foregroundStyle(item.category.tint).frame(width: 28)

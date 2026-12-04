@@ -1,6 +1,6 @@
 import Foundation
 
-struct Bucket: Identifiable, Codable, Equatable, Hashable {
+struct Bucket: Identifiable, Codable, Equatable, Hashable, Sendable {
     var id = UUID()
     var name: String
     var symbol: String = "folder.fill"
@@ -13,7 +13,7 @@ extension Bucket {
     static let none = Bucket(id: noneID, name: "No bucket", symbol: "tray.fill")
 }
 
-struct Place: Codable, Equatable {
+struct Place: Codable, Equatable, Sendable {
     var latitude: Double
     var longitude: Double
     var name: String?
@@ -24,7 +24,7 @@ struct Place: Codable, Equatable {
     var country: String
 }
 
-struct Expense: Identifiable, Codable, Equatable {
+struct Expense: Identifiable, Codable, Equatable, Sendable {
     var id = UUID()
     var bucketID: UUID?
     var title: String
@@ -59,13 +59,13 @@ struct Expense: Identifiable, Codable, Equatable {
     }
 }
 
-struct ActivityEntry: Identifiable, Codable, Equatable {
+struct ActivityEntry: Identifiable, Codable, Equatable, Sendable {
     var id = UUID()
     var text: String
     var date: Date = .now
 }
 
-struct FoldData: Codable {
+struct FoldData: Codable, Sendable {
     var buckets: [Bucket] = []
     var expenses: [Expense] = []
     var activity: [ActivityEntry] = []

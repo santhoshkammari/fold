@@ -19,6 +19,7 @@ struct AccountView: View {
                         ForEach(Appearance.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                     .pickerStyle(.segmented)
+                    .onChange(of: appearance) { _, _ in Haptics.select() }
                 }
                 Section("Customise") {
                     NavigationLink { BucketsManager() } label: { Label("Buckets", systemImage: "folder.fill") }
@@ -43,10 +44,16 @@ struct AccountView: View {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     pending = try FoldStore.decodeImport(try Data(contentsOf: url))
-                } catch { message = "Could not read that file: \(error.localizedDescription)" }
+                } catch {
+                    Haptics.warning()
+                    message = "Could not read that file: \(error.localizedDescription)"
+                }
             }
             .alert("Replace all data?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
-                Button("Import", role: .destructive) { if let pending { store.replaceAll(with: pending) }; pending = nil }
+                Button("Import", role: .destructive) {
+                    if let pending { store.replaceAll(with: pending); Haptics.success() }
+                    pending = nil
+                }
                 Button("Cancel", role: .cancel) { pending = nil }
             } message: {
                 Text("This file has \(pending?.expenses.count ?? 0) expenses and \(pending?.buckets.count ?? 0) buckets. Your current data will be overwritten.")
@@ -58,8 +65,13 @@ struct AccountView: View {
     }
 
     private func export() {
-        do { shareItem = ShareItem(url: try store.exportFile()) }
-        catch { message = "Export failed: \(error.localizedDescription)" }
+        do {
+            shareItem = ShareItem(url: try store.exportFile())
+            Haptics.success()
+        } catch {
+            Haptics.warning()
+            message = "Export failed: \(error.localizedDescription)"
+        }
     }
 }
 

@@ -41,7 +41,13 @@ struct ExpenseFormView: View {
             HStack {
                 Text("In bucket:").foregroundStyle(Color.foldMuted)
                 Menu {
-                    ForEach(store.buckets) { b in Button(b.name) { bucketID = b.id; bucketLocked = true } }
+                    ForEach(store.buckets) { b in
+                        Button(b.name) {
+                            withAnimation(.snappy) { bucketID = b.id }
+                            bucketLocked = true
+                            Haptics.select()
+                        }
+                    }
                 } label: { bucketChip }
                 Spacer()
             }
@@ -77,6 +83,7 @@ struct ExpenseFormView: View {
                 Spacer()
                 CircleIconButton(symbol: "checkmark", tint: canSave ? Color.foldGreen : nil, action: save)
                     .disabled(!canSave)
+                    .animation(.snappy(duration: 0.25), value: canSave)
             }
         }
         .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 16)
@@ -97,10 +104,15 @@ struct ExpenseFormView: View {
             HStack(spacing: 14) {
                 Menu {
                     ForEach(store.categories) { c in
-                        Button(c.title, systemImage: c.symbol) { categoryID = c.id; categoryLocked = true }
+                        Button(c.title, systemImage: c.symbol) {
+                            withAnimation(.snappy) { categoryID = c.id }
+                            categoryLocked = true
+                            Haptics.select()
+                        }
                     }
                 } label: {
                     Image(systemName: category.symbol).font(.title2).foregroundStyle(category.tint)
+                        .contentTransition(.symbolEffect(.replace))
                         .frame(width: 56, height: 56)
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(.primary, lineWidth: 1))
                 }
@@ -125,12 +137,18 @@ struct ExpenseFormView: View {
             HStack(spacing: 10) {
                 Text("Paid with")
                 Menu {
-                    ForEach(accountOptions, id: \.self) { a in Button(a) { paidWith = a } }
+                    ForEach(accountOptions, id: \.self) { a in
+                        Button(a) { withAnimation(.snappy) { paidWith = a }; Haptics.select() }
+                    }
                 } label: { pill(paidWith, color: .primary) }
                 Text("as").foregroundStyle(Color.foldMuted)
                 Menu {
                     ForEach(store.categories) { c in
-                        Button(c.title, systemImage: c.symbol) { categoryID = c.id; categoryLocked = true }
+                        Button(c.title, systemImage: c.symbol) {
+                            withAnimation(.snappy) { categoryID = c.id }
+                            categoryLocked = true
+                            Haptics.select()
+                        }
                     }
                 } label: { pill(category.title, color: category.tint) }
             }
@@ -228,10 +246,12 @@ struct ExpenseFormView: View {
     private func autoFill(from text: String) {
         guard expense == nil else { return }
         let learned = store.suggestion(for: text)
-        if !categoryLocked { categoryID = learned?.category ?? store.detectCategory(text) }
-        if !bucketLocked {
-            if let id = learned?.bucketID { bucketID = id }
-            else if let match = store.bucketMatching(text) { bucketID = match.id }
+        withAnimation(.snappy(duration: 0.25)) {
+            if !categoryLocked { categoryID = learned?.category ?? store.detectCategory(text) }
+            if !bucketLocked {
+                if let id = learned?.bucketID { bucketID = id }
+                else if let match = store.bucketMatching(text) { bucketID = match.id }
+            }
         }
     }
 
@@ -240,8 +260,11 @@ struct ExpenseFormView: View {
         defer { scanning = false; photo = nil }
         guard let data = try? await item.loadTransferable(type: Data.self) else { return }
         let parsed = ReceiptScanner.parse(await ReceiptScanner.lines(from: data))
-        if let t = parsed.title, title.isEmpty { title = t }
-        if let a = parsed.amount { amountText = "\(a)" }
+        withAnimation(.snappy) {
+            if let t = parsed.title, title.isEmpty { title = t }
+            if let a = parsed.amount { amountText = "\(a)" }
+        }
+        if parsed.title != nil || parsed.amount != nil { Haptics.success() }
     }
 
     private func load() {
