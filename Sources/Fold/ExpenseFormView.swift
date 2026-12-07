@@ -23,6 +23,8 @@ struct ExpenseFormView: View {
     @State private var photo: PhotosPickerItem?
     @State private var scanning = false
     @State private var placeEditor: PlaceDraft?
+    @State private var locating = false
+    @State private var locationError: String?
     @State private var showNote = false
     @State private var showDate = false
     @FocusState private var focus: Field?
@@ -75,6 +77,9 @@ struct ExpenseFormView: View {
             TextField("Add a note", text: $note)
             Button("Done") {}
         }
+        .alert("Location", isPresented: Binding(get: { locationError != nil }, set: { if !$0 { locationError = nil } })) {
+            Button("OK") {}
+        } message: { Text(locationError ?? "") }
         .task {
             load()
             if startWithScan { showPicker = true } else { focus = .title }
@@ -213,7 +218,7 @@ struct ExpenseFormView: View {
         Button { presentPlace(nil) } label: {
             HStack(spacing: 12) {
                 Image(systemName: "mappin.and.ellipse").foregroundStyle(Color.foldGreen)
-                Text("Add location").foregroundStyle(.primary)
+                Text("Add location manually").foregroundStyle(.primary)
                 Spacer()
                 Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Color.foldMuted)
             }
@@ -226,6 +231,23 @@ struct ExpenseFormView: View {
 
     private func presentPlace(_ place: Place?) {
         placeEditor = PlaceDraft(place: place)
+    }
+
+    /// One tap on the pin grabs the current spot; tap the location card afterwards to edit it.
+    private func fetchCurrentLocation() {
+        guard !locating else { return }
+        locating = true
+        Task {
+            defer { locating = false }
+            do {
+                let found = try await LocationFetcher.current()
+                withAnimation(.snappy) { place = found }
+                Haptics.success()
+            } catch {
+                Haptics.warning()
+                locationError = error.localizedDescription
+            }
+        }
     }
 
     private var dateLabel: String {
@@ -259,7 +281,10 @@ struct ExpenseFormView: View {
                 .presentationCompactAdaptation(.popover)
             }
             Spacer()
-            barButton(place == nil ? "mappin.and.ellipse" : "mappin.circle.fill") { presentPlace(place) }
+            barButton(locating ? "hourglass" : (place == nil ? "mappin.and.ellipse" : "mappin.circle.fill")) {
+                fetchCurrentLocation()
+            }
+            .disabled(locating)
             barButton("camera") { showPicker = true }
             barButton(note.isEmpty ? "square.and.pencil" : "note.text") { showNote = true }
         }
