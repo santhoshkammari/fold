@@ -83,6 +83,8 @@ struct ExpenseFormView: View {
         .task {
             load()
             if startWithScan { showPicker = true } else { focus = .title }
+            // New expenses get the current location automatically; edits are left untouched.
+            if expense == nil && place == nil { fetchCurrentLocation(silent: true) }
         }
     }
 
@@ -234,16 +236,20 @@ struct ExpenseFormView: View {
     }
 
     /// One tap on the pin grabs the current spot; tap the location card afterwards to edit it.
-    private func fetchCurrentLocation() {
+    private func fetchCurrentLocation(silent: Bool = false) {
         guard !locating else { return }
         locating = true
         Task {
             defer { locating = false }
             do {
                 let found = try await LocationFetcher.current()
+                // An automatic fix must not overwrite a place the user typed while it was running.
+                if silent, place != nil { return }
                 withAnimation(.snappy) { place = found }
                 Haptics.success()
             } catch {
+                // The automatic attempt stays quiet; tapping the pin reports the reason.
+                guard !silent else { return }
                 Haptics.warning()
                 locationError = error.localizedDescription
             }
