@@ -24,7 +24,6 @@ struct ExpenseFormView: View {
     @State private var scanning = false
     @State private var placeEditor: PlaceDraft?
     @State private var locating = false
-    @State private var locationError: String?
     @State private var showNote = false
     @State private var showDate = false
     @FocusState private var focus: Field?
@@ -67,9 +66,9 @@ struct ExpenseFormView: View {
         .safeAreaInset(edge: .bottom) { bottomBar }
         .photosPicker(isPresented: $showPicker, selection: $photo, matching: .images)
         .sheet(item: $placeEditor) { draft in
-            PlaceEditor(initial: draft.place) { newPlace in
-                withAnimation(.snappy) { place = newPlace }
-            }
+            PlaceEditor(initial: draft.place,
+                        onSave: { newPlace in withAnimation(.snappy) { place = newPlace } },
+                        onRemove: { withAnimation(.snappy) { place = nil } })
         }
         .onChange(of: photo) { _, item in if let item { Task { await scan(item) } } }
         .onChange(of: title) { _, new in autoFill(from: new) }
@@ -77,14 +76,11 @@ struct ExpenseFormView: View {
             TextField("Add a note", text: $note)
             Button("Done") {}
         }
-        .alert("Location", isPresented: Binding(get: { locationError != nil }, set: { if !$0 { locationError = nil } })) {
-            Button("OK") {}
-        } message: { Text(locationError ?? "") }
         .task {
             load()
             if startWithScan { showPicker = true } else { focus = .title }
             // New expenses get the current location automatically; edits are left untouched.
-            if expense == nil && place == nil { fetchCurrentLocation(silent: true) }
+            if expense == nil && place == nil { autoLocate() }
         }
     }
 
@@ -165,7 +161,6 @@ struct ExpenseFormView: View {
                     }
                 } label: { pill(category.title, color: category.tint) }
             }
-            if let place { placeCard(place) } else { addPlaceButton }
             if scanning { ProgressView("Reading receipt…") }
             if let expense {
                 VStack(spacing: 8) {
@@ -184,75 +179,21 @@ struct ExpenseFormView: View {
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(.primary, lineWidth: 1))
     }
 
-    private func placeCard(_ place: Place) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Button { presentPlace(place) } label: {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "mappin.circle.fill").font(.title2).foregroundStyle(Color.foldGreen)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(place.displayName).font(.subheadline.weight(.semibold))
-                        if !place.address.isEmpty, place.address != place.displayName {
-                            Text(place.address).font(.footnote)
-                        }
-                        if !place.detailLine.isEmpty {
-                            Text(place.detailLine).font(.footnote).foregroundStyle(Color.foldMuted)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "pencil").font(.footnote).foregroundStyle(Color.foldMuted)
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            Button {
-                withAnimation(.snappy) { self.place = nil }
-                Haptics.impact()
-            } label: {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(Color.foldMuted)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(14)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
-    }
-
-    private var addPlaceButton: some View {
-        Button { presentPlace(nil) } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "mappin.and.ellipse").foregroundStyle(Color.foldGreen)
-                Text("Add location manually").foregroundStyle(.primary)
-                Spacer()
-                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Color.foldMuted)
-            }
-            .padding(14)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
-    }
-
     private func presentPlace(_ place: Place?) {
         placeEditor = PlaceDraft(place: place)
     }
 
-    /// One tap on the pin grabs the current spot; tap the location card afterwards to edit it.
-    private func fetchCurrentLocation(silent: Bool = false) {
+    /// New expenses are tagged with the current spot in the background; failures stay quiet.
+    /// Tap the pin icon to view, edit or remove it.
+    private func autoLocate() {
         guard !locating else { return }
         locating = true
         Task {
             defer { locating = false }
-            do {
-                let found = try await LocationFetcher.current()
-                // An automatic fix must not overwrite a place the user typed while it was running.
-                if silent, place != nil { return }
-                withAnimation(.snappy) { place = found }
-                Haptics.success()
-            } catch {
-                // The automatic attempt stays quiet; tapping the pin reports the reason.
-                guard !silent else { return }
-                Haptics.warning()
-                locationError = error.localizedDescription
-            }
+            guard let found = try? await LocationFetcher.current() else { return }
+            // Must not overwrite a place the user set while the fix was running.
+            if place != nil { return }
+            withAnimation(.snappy) { place = found }
         }
     }
 
@@ -287,10 +228,10 @@ struct ExpenseFormView: View {
                 .presentationCompactAdaptation(.popover)
             }
             Spacer()
-            barButton(locating ? "hourglass" : (place == nil ? "mappin.and.ellipse" : "mappin.circle.fill")) {
-                fetchCurrentLocation()
+            barButton(place == nil ? "mappin.and.ellipse" : "mappin.circle.fill") {
+                presentPlace(place)
             }
-            .disabled(locating)
+            .contentTransition(.symbolEffect(.replace))
             barButton("camera") { showPicker = true }
             barButton(note.isEmpty ? "square.and.pencil" : "note.text") { showNote = true }
         }

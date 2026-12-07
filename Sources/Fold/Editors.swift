@@ -141,6 +141,7 @@ struct PlaceEditor: View {
     @Environment(\.dismiss) private var dismiss
     let initial: Place?
     let onSave: (Place) -> Void
+    var onRemove: (() -> Void)? = nil
 
     @State private var name: String
     @State private var address: String
@@ -153,9 +154,10 @@ struct PlaceEditor: View {
     @State private var locating = false
     @State private var errorMessage: String?
 
-    init(initial: Place?, onSave: @escaping (Place) -> Void) {
+    init(initial: Place?, onSave: @escaping (Place) -> Void, onRemove: (() -> Void)? = nil) {
         self.initial = initial
         self.onSave = onSave
+        self.onRemove = onRemove
         _name = State(initialValue: initial?.name ?? "")
         _address = State(initialValue: initial?.address ?? "")
         _city = State(initialValue: initial?.city ?? "")
@@ -200,6 +202,16 @@ struct PlaceEditor: View {
                         .keyboardType(.numberPad)
                     TextField("Country", text: $country)
                 }
+
+                if initial != nil, let onRemove {
+                    Section {
+                        Button("Remove location", role: .destructive) {
+                            onRemove()
+                            Haptics.impact()
+                            dismiss()
+                        }
+                    }
+                }
             }
             .navigationTitle(initial == nil ? "Add location" : "Edit location")
             .navigationBarTitleDisplayMode(.inline)
@@ -232,7 +244,6 @@ struct PlaceEditor: View {
                     latitude = found.latitude
                     longitude = found.longitude
                 }
-                Haptics.success()
             } catch {
                 Haptics.warning()
                 errorMessage = error.localizedDescription
