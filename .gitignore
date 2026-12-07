@@ -5,3 +5,4 @@ xtool/
 .swiftpm/
 xcuserdata/
 DerivedData/
+dist/

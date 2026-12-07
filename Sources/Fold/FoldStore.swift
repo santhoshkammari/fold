@@ -20,9 +20,13 @@ final class FoldStore {
     }
 
     init() {
-        if let raw = try? Data(contentsOf: Self.fileURL),
-           let decoded = try? JSONDecoder().decode(FoldData.self, from: raw) {
-            data = decoded
+        if let raw = try? Data(contentsOf: Self.fileURL) {
+            if let decoded = try? JSONDecoder().decode(FoldData.self, from: raw) {
+                data = decoded
+            } else {
+                // Never let a file we cannot read be overwritten by the next save: keep a copy.
+                Self.setAside(raw)
+            }
         }
         let migrated = mergeDefaultKeywords()
         ensureBucket()
@@ -303,7 +307,7 @@ final class FoldStore {
         stamp.locale = Locale(identifier: "en_US_POSIX")
         stamp.dateFormat = "yyyy-MM-dd_HH-mm-ss"
         let url = URL.temporaryDirectory.appending(path: "Fold-\(stamp.string(from: .now)).json")
-        try raw.write(to: url, options: .atomic)
+        try raw.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         return url
     }
 
@@ -360,8 +364,18 @@ final class FoldStore {
         await Task.detached(priority: .utility) { writeNow(data) }.value
     }
 
+    /// Expenses and places are personal: the file stays encrypted while the phone is locked.
+    /// "Unless open" still lets a save that started before locking finish.
+    nonisolated private static let writeOptions: Data.WritingOptions = [.atomic, .completeFileProtectionUnlessOpen]
+
     nonisolated private static func writeNow(_ data: FoldData) {
         guard let raw = try? JSONEncoder().encode(data) else { return }
-        try? raw.write(to: Self.fileURL, options: .atomic)
+        try? raw.write(to: Self.fileURL, options: writeOptions)
+    }
+
+    nonisolated private static func setAside(_ raw: Data) {
+        let stamp = Int(Date.now.timeIntervalSince1970)
+        let url = URL.documentsDirectory.appending(path: "fold-unreadable-\(stamp).json")
+        try? raw.write(to: url, options: writeOptions)
     }
 }
