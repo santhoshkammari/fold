@@ -24,8 +24,32 @@ final class FoldStore {
            let decoded = try? JSONDecoder().decode(FoldData.self, from: raw) {
             data = decoded
         }
+        let migrated = mergeDefaultKeywords()
         ensureBucket()
         rebuild()
+        if migrated { Self.writeNow(data) }
+    }
+
+    /// One-time upgrade: adds new default categories and tops up keywords on existing ones.
+    /// User edits are kept; only missing words are appended.
+    private func mergeDefaultKeywords() -> Bool {
+        guard data.keywordsVersion < Category.keywordsVersion else { return false }
+        var categories = data.categories
+        for defaultCategory in Category.defaults {
+            if let i = categories.firstIndex(where: { $0.id == defaultCategory.id }) {
+                var existing = categories[i]
+                var seen = Set(existing.keywords.map { $0.lowercased() })
+                for word in defaultCategory.keywords where seen.insert(word.lowercased()).inserted {
+                    existing.keywords.append(word)
+                }
+                categories[i] = existing
+            } else {
+                categories.append(defaultCategory)
+            }
+        }
+        data.categories = categories
+        data.keywordsVersion = Category.keywordsVersion
+        return true
     }
 
     /// Every expense lives in a bucket; there is always at least one bucket.
@@ -80,16 +104,45 @@ final class FoldStore {
         data.buckets.first { $0.id == id }?.name ?? "No bucket"
     }
 
-    /// Picks the category whose keywords cover the most characters of the text.
+    /// Picks the category whose keywords best match whole words of the description.
+    /// Matching whole words stops "tea" from matching "steak" or "cab" from matching "cable".
     func detectCategory(_ text: String) -> String {
-        let lower = text.lowercased()
-        guard !lower.isEmpty else { return "other" }
-        var best: (id: String, score: Int)?
+        let title = Self.tokens(text)
+        guard !title.isEmpty else { return "other" }
+        var best: (id: String, score: Double)?
         for c in data.categories {
-            let score = c.keywords.map { $0.lowercased() }.filter { !$0.isEmpty && lower.contains($0) }.reduce(0) { $0 + $1.count }
+            var score = 0.0
+            for keyword in c.keywords {
+                let needle = Self.tokens(keyword)
+                guard !needle.isEmpty else { continue }
+                if needle.count > 1 {
+                    if Self.containsSequence(title, needle) { score += 5 + Double(keyword.count) }
+                } else if let word = needle.first {
+                    if title.contains(word) {
+                        score += 3 + Double(word.count)
+                    } else if word.count >= 4, title.contains(where: { $0.hasPrefix(word) || (word.hasPrefix($0) && $0.count >= 4) }) {
+                        score += 1 + Double(word.count) * 0.5
+                    }
+                }
+            }
             if score > (best?.score ?? 0) { best = (c.id, score) }
         }
         return best?.id ?? "other"
+    }
+
+    private static func tokens(_ text: String) -> [String] {
+        text.lowercased()
+            .split { !$0.isLetter && !$0.isNumber }
+            .map(String.init)
+            .filter { $0.count >= 2 }
+    }
+
+    private static func containsSequence(_ haystack: [String], _ needle: [String]) -> Bool {
+        guard !needle.isEmpty, needle.count <= haystack.count else { return false }
+        for start in 0...(haystack.count - needle.count) {
+            if Array(haystack[start..<(start + needle.count)]) == needle { return true }
+        }
+        return false
     }
 
     /// Learns from history: the past expense whose title shares the most words wins (Jaccard >= 0.5).
@@ -164,6 +217,8 @@ final class FoldStore {
     }
 
     func deleteCategory(_ category: Category) {
+        // "Other" is the catch-all every expense can fall back to.
+        guard category.id != Category.fallback.id else { return }
         withAnimation(.snappy) {
             data.categories.removeAll { $0.id == category.id }
             for i in data.expenses.indices where data.expenses[i].category == category.id {
@@ -210,6 +265,8 @@ final class FoldStore {
     func add(_ expense: Expense) {
         var item = expense
         item.createdAt = .now
+        // Never leave an expense outside every bucket; it would be invisible in Buckets.
+        item.bucketID = validBucket(item.bucketID)
         withAnimation(.snappy) { data.expenses.append(item) }
         Haptics.success()
         log("Added \(item.title) \(item.amount.inr) to \(bucketName(item.bucketID))")
@@ -217,7 +274,9 @@ final class FoldStore {
 
     func update(_ expense: Expense) {
         guard let i = data.expenses.firstIndex(where: { $0.id == expense.id }) else { return }
-        withAnimation(.snappy) { data.expenses[i] = expense }
+        var item = expense
+        item.bucketID = validBucket(item.bucketID)
+        withAnimation(.snappy) { data.expenses[i] = item }
         Haptics.tap()
         log("Edited \(expense.title)")
     }
@@ -226,6 +285,11 @@ final class FoldStore {
         withAnimation(.snappy) { data.expenses.removeAll { $0.id == expense.id } }
         Haptics.impact()
         log("Deleted \(expense.title)")
+    }
+
+    private func validBucket(_ id: UUID?) -> UUID? {
+        guard let id, data.buckets.contains(where: { $0.id == id }) else { return data.buckets.first?.id }
+        return id
     }
 
     // MARK: Export and import
@@ -261,7 +325,13 @@ final class FoldStore {
     }
 
     private func log(_ text: String) {
-        withAnimation(.snappy) { data.activity.append(ActivityEntry(text: text)) }
+        withAnimation(.snappy) {
+            data.activity.append(ActivityEntry(text: text))
+            // Keep the file and the Activity tab from growing forever.
+            if data.activity.count > 500 {
+                data.activity.removeFirst(data.activity.count - 500)
+            }
+        }
     }
 
     // MARK: Saving

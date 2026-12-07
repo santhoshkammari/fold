@@ -14,14 +14,32 @@ extension Bucket {
 }
 
 struct Place: Codable, Equatable, Sendable {
-    var latitude: Double
-    var longitude: Double
+    var latitude: Double = 0
+    var longitude: Double = 0
     var name: String?
-    var address: String
-    var city: String
-    var state: String
-    var pinCode: String
-    var country: String
+    var address: String = ""
+    var city: String = ""
+    var state: String = ""
+    var pinCode: String = ""
+    var country: String = ""
+
+    /// The most human-friendly title: place name, then city, then address.
+    var displayName: String {
+        if let name, !name.isEmpty { return name }
+        if !city.isEmpty { return city }
+        return address
+    }
+
+    /// City / PIN / state parts that are not already shown in the title.
+    var detailLine: String {
+        [city, state, pinCode]
+            .filter { !$0.isEmpty && $0 != displayName }
+            .joined(separator: " · ")
+    }
+
+    var isEmpty: Bool {
+        address.isEmpty && city.isEmpty && state.isEmpty && pinCode.isEmpty && (name?.isEmpty ?? true)
+    }
 }
 
 struct Expense: Identifiable, Codable, Equatable, Sendable {
@@ -71,6 +89,8 @@ struct FoldData: Codable, Sendable {
     var activity: [ActivityEntry] = []
     var categories: [Category] = Category.defaults
     var accounts: [String] = Category.defaultAccounts
+    /// Tracks which default keyword list has been merged into this file.
+    var keywordsVersion: Int = Category.keywordsVersion
 
     init() {}
 
@@ -81,6 +101,7 @@ struct FoldData: Codable, Sendable {
         activity = try c.decodeIfPresent([ActivityEntry].self, forKey: .activity) ?? []
         categories = try c.decodeIfPresent([Category].self, forKey: .categories) ?? Category.defaults
         accounts = try c.decodeIfPresent([String].self, forKey: .accounts) ?? Category.defaultAccounts
+        keywordsVersion = try c.decodeIfPresent(Int.self, forKey: .keywordsVersion) ?? 0
     }
 }
 

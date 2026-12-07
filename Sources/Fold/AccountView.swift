@@ -116,6 +116,7 @@ struct CategoriesManager: View {
                     }
                 }
                 .tint(.primary)
+                .deleteDisabled(c.id == Category.fallback.id)
             }
             .onDelete { $0.map { store.categories[$0] }.forEach(store.deleteCategory) }
             Button("Reset to defaults", role: .destructive) { store.resetCategories() }

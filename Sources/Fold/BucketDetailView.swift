@@ -212,30 +212,114 @@ struct ExpenseRow: View {
     }
 }
 
+private struct BucketMonthBar: Identifiable {
+    let month: Date
+    let total: Double
+    var id: Date { month }
+}
+
 struct BucketChartsSheet: View {
     @Environment(FoldStore.self) private var store
     let bucket: Bucket
 
+    private struct Slice: Identifiable {
+        let category: Category
+        let total: Decimal
+        let share: Double
+        var id: String { category.id }
+    }
+
+    private var total: Decimal { store.total(for: bucket) }
+
+    private var slices: [Slice] {
+        let total = total
+        return store.totalsByCategory(in: bucket).map { item in
+            Slice(category: item.category, total: item.total,
+                  share: total > 0 ? (item.total / total).doubleValue : 0)
+        }
+    }
+
+    private var months: [BucketMonthBar] {
+        let calendar = Calendar.current
+        let grouped = Dictionary(grouping: store.expenses(in: bucket)) {
+            calendar.dateInterval(of: .month, for: $0.date)?.start ?? $0.date
+        }
+        return grouped.map { key, list in
+            BucketMonthBar(month: key, total: list.reduce(0) { $0 + $1.amount.doubleValue })
+        }
+        .sorted { $0.month < $1.month }
+    }
+
     var body: some View {
-        let items = store.totalsByCategory(in: bucket)
-        VStack(alignment: .leading, spacing: 16) {
-            Text("\(bucket.name) by category").font(.title3.bold())
-            Chart(items, id: \.category.id) { item in
-                SectorMark(angle: .value("Spent", item.total.doubleValue), innerRadius: .ratio(0.55))
-                    .foregroundStyle(item.category.tint)
-            }
-            .frame(height: 240)
-            .animation(.snappy, value: store.expenses.count)
-            ForEach(items, id: \.category.id) { item in
-                HStack {
-                    Image(systemName: item.category.symbol).foregroundStyle(item.category.tint).frame(width: 28)
-                    Text(item.category.title)
-                    Spacer()
-                    Text(item.total.inr).foregroundStyle(Color.foldOrange)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(bucket.name) by category").font(.title3.bold())
+                    Text("Total \(total.inr) · \(store.expenses(in: bucket).count) expenses")
+                        .font(.subheadline).foregroundStyle(Color.foldMuted)
+                }
+
+                if slices.isEmpty {
+                    Text("No expenses in this bucket yet.").foregroundStyle(Color.foldMuted)
+                        .frame(maxWidth: .infinity).padding(.top, 40)
+                } else {
+                    ZStack {
+                        Chart(slices) { slice in
+                            SectorMark(angle: .value("Spent", slice.total.doubleValue), innerRadius: .ratio(0.58), angularInset: 2)
+                                .cornerRadius(4)
+                                .foregroundStyle(slice.category.tint)
+                        }
+                        .chartLegend(.hidden)
+                        .frame(height: 230)
+                        .animation(.snappy, value: store.expenses.count)
+                        VStack(spacing: 2) {
+                            Text("Total").font(.caption).foregroundStyle(Color.foldMuted)
+                            Text(total.inr).font(.headline).lineLimit(1).minimumScaleFactor(0.6).frame(width: 130)
+                        }
+                    }
+
+                    ForEach(slices) { slice in
+                        HStack(spacing: 12) {
+                            Image(systemName: slice.category.symbol).foregroundStyle(slice.category.tint).frame(width: 28)
+                            Text(slice.category.title)
+                            Spacer()
+                            Text(slice.total.inr).foregroundStyle(Color.foldOrange)
+                            Text(slice.share, format: .percent.precision(.fractionLength(0)))
+                                .font(.caption).foregroundStyle(Color.foldMuted)
+                                .frame(width: 38, alignment: .trailing)
+                        }
+                    }
+
+                    if !months.isEmpty {
+                        Text("By month").font(.headline).padding(.top, 4)
+                        Chart(months) { bar in
+                            BarMark(x: .value("Month", bar.month, unit: .month), y: .value("Spent", bar.total))
+                                .foregroundStyle(Color.foldGreen.gradient)
+                                .cornerRadius(5)
+                        }
+                        .chartYAxis {
+                            AxisMarks(position: .leading) { value in
+                                AxisGridLine().foregroundStyle(Color.foldMuted.opacity(0.15))
+                                AxisValueLabel {
+                                    if let amount = value.as(Double.self) {
+                                        Text(amount.inrCompact).font(.caption2)
+                                    }
+                                }
+                            }
+                        }
+                        .chartXAxis {
+                            AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                                AxisValueLabel(format: .dateTime.month(.abbreviated)).font(.caption2)
+                            }
+                        }
+                        .frame(height: 170)
+                        .animation(.snappy, value: store.expenses.count)
+                    }
                 }
             }
-            Spacer()
+            .padding(24)
         }
-        .padding(24).background(Color.foldBG).presentationDetents([.medium, .large])
+        .background(Color.foldBG)
+        .presentationDetents([.medium, .large])
     }
 }

@@ -83,6 +83,16 @@ extension Decimal {
     }
 }
 
+extension Double {
+    var inr: String {
+        formatted(.currency(code: "INR").locale(Locale(identifier: "en_IN")))
+    }
+
+    var inrCompact: String {
+        formatted(.currency(code: "INR").locale(Locale(identifier: "en_IN")).notation(.compactName))
+    }
+}
+
 enum Appearance: String, CaseIterable, Identifiable {
     case system, light, dark
 

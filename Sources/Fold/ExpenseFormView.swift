@@ -22,13 +22,17 @@ struct ExpenseFormView: View {
     @State private var showPicker = false
     @State private var photo: PhotosPickerItem?
     @State private var scanning = false
-    @State private var locating = false
-    @State private var locationError: String?
+    @State private var placeEditor: PlaceDraft?
     @State private var showNote = false
     @State private var showDate = false
     @FocusState private var focus: Field?
 
     enum Field { case title, amount }
+
+    private struct PlaceDraft: Identifiable {
+        let id = UUID()
+        var place: Place?
+    }
 
     private var category: Category { store.category(categoryID) }
     private var amount: Decimal? { Decimal(string: amountText.replacingOccurrences(of: ",", with: "")) }
@@ -60,15 +64,17 @@ struct ExpenseFormView: View {
         .background(Color.foldBG)
         .safeAreaInset(edge: .bottom) { bottomBar }
         .photosPicker(isPresented: $showPicker, selection: $photo, matching: .images)
+        .sheet(item: $placeEditor) { draft in
+            PlaceEditor(initial: draft.place) { newPlace in
+                withAnimation(.snappy) { place = newPlace }
+            }
+        }
         .onChange(of: photo) { _, item in if let item { Task { await scan(item) } } }
         .onChange(of: title) { _, new in autoFill(from: new) }
         .alert("Note", isPresented: $showNote) {
             TextField("Add a note", text: $note)
             Button("Done") {}
         }
-        .alert("Location", isPresented: Binding(get: { locationError != nil }, set: { if !$0 { locationError = nil } })) {
-            Button("OK") {}
-        } message: { Text(locationError ?? "") }
         .task {
             load()
             if startWithScan { showPicker = true } else { focus = .title }
@@ -152,7 +158,7 @@ struct ExpenseFormView: View {
                     }
                 } label: { pill(category.title, color: category.tint) }
             }
-            if let place { placeCard(place) }
+            if let place { placeCard(place) } else { addPlaceButton }
             if scanning { ProgressView("Reading receipt…") }
             if let expense {
                 VStack(spacing: 8) {
@@ -173,17 +179,53 @@ struct ExpenseFormView: View {
 
     private func placeCard(_ place: Place) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "mappin.circle.fill").font(.title2).foregroundStyle(Color.foldGreen)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(place.address).font(.subheadline)
-                Text([place.city, place.pinCode].filter { !$0.isEmpty }.joined(separator: " • "))
-                    .font(.footnote).foregroundStyle(Color.foldMuted)
+            Button { presentPlace(place) } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "mappin.circle.fill").font(.title2).foregroundStyle(Color.foldGreen)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(place.displayName).font(.subheadline.weight(.semibold))
+                        if !place.address.isEmpty, place.address != place.displayName {
+                            Text(place.address).font(.footnote)
+                        }
+                        if !place.detailLine.isEmpty {
+                            Text(place.detailLine).font(.footnote).foregroundStyle(Color.foldMuted)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "pencil").font(.footnote).foregroundStyle(Color.foldMuted)
+                }
+                .contentShape(.rect)
             }
-            Spacer(minLength: 0)
-            Button { self.place = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.foldMuted) }
+            .buttonStyle(.plain)
+            Button {
+                withAnimation(.snappy) { self.place = nil }
+                Haptics.impact()
+            } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(Color.foldMuted)
+            }
+            .buttonStyle(.plain)
         }
         .padding(14)
         .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    }
+
+    private var addPlaceButton: some View {
+        Button { presentPlace(nil) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "mappin.and.ellipse").foregroundStyle(Color.foldGreen)
+                Text("Add location").foregroundStyle(.primary)
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Color.foldMuted)
+            }
+            .padding(14)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
+    }
+
+    private func presentPlace(_ place: Place?) {
+        placeEditor = PlaceDraft(place: place)
     }
 
     private var dateLabel: String {
@@ -217,7 +259,7 @@ struct ExpenseFormView: View {
                 .presentationCompactAdaptation(.popover)
             }
             Spacer()
-            barButton(locating ? "hourglass" : (place == nil ? "location" : "location.fill")) { fetchLocation() }
+            barButton(place == nil ? "mappin.and.ellipse" : "mappin.circle.fill") { presentPlace(place) }
             barButton("camera") { showPicker = true }
             barButton(note.isEmpty ? "square.and.pencil" : "note.text") { showNote = true }
         }
@@ -230,16 +272,6 @@ struct ExpenseFormView: View {
         Button(action: action) {
             Image(systemName: symbol).font(.title3).foregroundStyle(Color.foldGreen)
                 .frame(width: 44, height: 40)
-        }
-    }
-
-    private func fetchLocation() {
-        guard !locating else { return }
-        locating = true
-        Task {
-            defer { locating = false }
-            do { place = try await LocationFetcher.current() }
-            catch { locationError = error.localizedDescription }
         }
     }
 
@@ -271,7 +303,8 @@ struct ExpenseFormView: View {
         if let expense {
             title = expense.title; amountText = "\(expense.amount)"; date = expense.date
             bucketID = expense.bucketID; paidWith = expense.paidWith; note = expense.note
-            categoryID = expense.category; place = expense.place; categoryLocked = true; bucketLocked = true
+            categoryID = store.categories.contains { $0.id == expense.category } ? expense.category : Category.fallback.id
+            place = expense.place; categoryLocked = true; bucketLocked = true
         } else {
             paidWith = store.accounts.first ?? "Cash"
             bucketID = defaultBucketID ?? store.buckets.first?.id
