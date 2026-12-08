@@ -8,3 +8,5 @@ A private expense tracker for iPhone, built with SwiftUI.
 - All data stays on the phone. Export and import as JSON.
 
 Build and install with [xtool](https://github.com/xtool-org/xtool): `xtool dev` (iOS 26+).
+
+Licensed under the MIT License — see [LICENSE](LICENSE).
